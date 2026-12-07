@@ -62,7 +62,7 @@ def test_danger_screen_always_asked_in_full():
     for rows in (LOW, MODERATE, HIGH):
         danger, _ = _pick(rows)
         assert danger == [
-            "danger_headache_vision", "danger_bleeding", "danger_fetal_movement",
+            "danger_headache_vision", "danger_fetal_movement",
             "danger_swelling", "danger_fever",
         ]
 
@@ -88,11 +88,13 @@ def test_moderate_report_asks_anaemia_and_sugar():
     assert "cond_high_sugar" in grounded
 
 
-def test_high_report_asks_bp_proteinuria_platelets():
+def test_high_report_asks_bp_platelets_but_never_urine():
     _, grounded = _pick(HIGH)
     assert "cond_high_bp" in grounded
-    assert "cond_proteinuria" in grounded
     assert "cond_low_platelets" in grounded
+    # Urine protein is flagged on this report but is never asked about aloud
+    # (user decision: intimate topics are uncomfortable at a public kiosk).
+    assert "cond_proteinuria" not in grounded
 
 
 def test_danger_signs_do_not_crowd_out_grounded():
@@ -239,18 +241,18 @@ def test_stage_renders_marwadi_and_addresses_patient_by_name():
     assert not any("लक्ष्मी" in q.rendered_text for q in ctx.questions[1:])
 
 
-_BLUNT = ("योनि", "vaginal", "vagina", "पेसाब", "मूत्र", "पेशाब")
+_BLUNT = ("योनि", "vaginal", "vagina", "पेसाब", "मूत्र", "पेशाब", "urine", "यूरिन",
+          "spotting", "स्पॉटिंग", "दाग", "blood loss", "खून जा")
 
 
 def test_questions_spoken_at_a_public_kiosk_avoid_blunt_terms():
-    # Questions are SPOKEN aloud by the avatar: no anatomical/crude terms in any
-    # language. The bleeding danger sign stays (APH) but is asked as
-    # "bleeding or spotting during this pregnancy".
+    # Questions are SPOKEN aloud by the avatar: no intimate topics in any
+    # language — no bleeding/spotting, no urine tests (user decision 2026-12-07).
     for p in BANK:
         for text in (p.text_en, p.text_hi, p.text_mwr):
             assert not any(w in text.lower() for w in _BLUNT), (p.id, text)
-    bleeding = next(p for p in BANK if p.id == "danger_bleeding")
-    assert "spotting" in bleeding.text_en and "स्पॉटिंग" in bleeding.text_mwr
+    ids = {p.id for p in BANK}
+    assert "danger_bleeding" not in ids and "cond_proteinuria" not in ids
 
 
 def test_patient_age_from_abdm_dob():

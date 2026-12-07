@@ -11,6 +11,10 @@
 #                       birth; one is asked first (reserved bucket) when the
 #                       patient identified herself. Bands follow PMSMA (<18, >35).
 #
+# Not asked (user decision, 2026-12-07): bleeding/spotting, urine tests and any
+# other intimate topic — women at a public kiosk find these uncomfortable. The
+# values still appear on the doctor report; only the spoken questions are gone.
+#
 # Languages: text_en, text_hi, text_mwr (Marwadi). A missing text_mwr falls back
 # to text_hi, then text_en (stages/intake_qa_rules.localized_text).
 #
@@ -33,9 +37,9 @@ patterns:
     category: patient_profile
     priority: 82
     trigger: {type: patient_age, min: 36}
-    text_en: "You are {age} years old. Is this your first pregnancy? In any earlier pregnancy, did you have high blood pressure, sugar, heavy blood loss, or an operation (C-section)?"
-    text_hi: "आपकी उम्र {age} साल है। क्या यह आपकी पहली गर्भावस्था है? क्या किसी पिछली गर्भावस्था में आपको हाई BP, शुगर, ज़्यादा खून जाना या ऑपरेशन (सिज़ेरियन) हुआ था?"
-    text_mwr: "थांरी उमर {age} बरस है। कांई आ थांरी पैली गर्भावस्था है? कांई कोई पैलड़ी गर्भावस्था में थांनै हाई BP, शुगर, घणो खून जावणो या ऑपरेशन (सिज़ेरियन) हुयो हो?"
+    text_en: "You are {age} years old. Is this your first pregnancy? In any earlier pregnancy, did you have high blood pressure, sugar, or an operation (C-section)?"
+    text_hi: "आपकी उम्र {age} साल है। क्या यह आपकी पहली गर्भावस्था है? क्या किसी पिछली गर्भावस्था में आपको हाई BP, शुगर या ऑपरेशन (सिज़ेरियन) हुआ था?"
+    text_mwr: "थांरी उमर {age} बरस है। कांई आ थांरी पैली गर्भावस्था है? कांई कोई पैलड़ी गर्भावस्था में थांनै हाई BP, शुगर या ऑपरेशन (सिज़ेरियन) हुयो हो?"
 
   - id: profile_obstetric_history
     category: patient_profile
@@ -53,16 +57,6 @@ patterns:
     text_en: "Do you have a severe headache, blurred vision, or spots before your eyes?"
     text_hi: "क्या आपको तेज़ सिरदर्द, धुंधला दिखना, या आंखों के आगे धब्बे दिखते हैं?"
     text_mwr: "कांई थांनै तेज़ माथो दुखै, धुंधळो दीखै, या आंख्यां आगै धब्बा दीखै?"
-
-  - id: danger_bleeding
-    category: danger_sign
-    priority: 94
-    trigger: {type: danger_sign}
-    # Spoken aloud at a public kiosk: no anatomical terms. "Bleeding or spotting
-    # in this pregnancy" is how ANMs ask it and screens the same APH danger sign.
-    text_en: "Have you noticed any bleeding or spotting during this pregnancy?"
-    text_hi: "क्या इस गर्भावस्था में आपको कभी खून आना या दाग (स्पॉटिंग) दिखा है?"
-    text_mwr: "कांई ई गर्भावस्था में थांनै कदै खून या दाग (स्पॉटिंग) दीख्यो है?"
 
   - id: danger_fetal_movement
     category: danger_sign
@@ -116,14 +110,6 @@ patterns:
     text_hi: "आपका रक्तचाप {value} अधिक है। क्या इस गर्भावस्था में आपको उच्च रक्तचाप के बारे में बताया गया है, या आप इसके लिए कोई दवा ले रही हैं?"
     text_mwr: "थांरो रगत रो दाब (BP) {value} बेसी है। कांई ई गर्भावस्था में थांनै हाई BP रै बारै में बतायो गयो है, या थें इण खातर कोई दवाई लेवो हो?"
 
-  - id: cond_proteinuria
-    category: condition_follow_up
-    priority: 87
-    trigger: {type: lab_status, analytes: ["urine protein", "urine albumin"], statuses: [high, critical]}
-    text_en: "Your urine test shows protein ({value}). Was this test done earlier in this pregnancy, and did anyone explain the result to you?"
-    text_hi: "आपकी यूरिन जांच में प्रोटीन ({value}) आया है। क्या इस गर्भावस्था में पहले भी यह जांच हुई थी, और क्या किसी ने आपको इसके बारे में बताया था?"
-    text_mwr: "थांरी यूरिन जांच में प्रोटीन ({value}) आयो है। कांई ई गर्भावस्था में पैलां भी आ जांच हुई ही, अर कांई कोई थांनै इण बारै में बतायो हो?"
-
   - id: cond_low_platelets
     category: condition_follow_up
     priority: 86
@@ -161,8 +147,6 @@ patterns:
         - fasting blood sugar
         - blood sugar
         - post-prandial blood sugar
-        - urine protein
-        - urine albumin
         - platelets
         - platelet count
         - ferritin
