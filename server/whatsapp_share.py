@@ -18,6 +18,12 @@ Env:
   SS_SWIFTZAP_CAMPAIGN       default "Swasthya Sakhi Reports" (SwiftZap requires one)
   SS_PUBLIC_BASE_URL         e.g. https://3-110-41-160.nip.io (uvicorn sits behind Caddy)
   SS_SHARE_SECRET            HMAC key for PDF links (else one is generated and kept on disk)
+  SS_SWIFTZAP_MODE           template | session | auto (default auto: template, then session)
+
+"session" sends the PDF as an ordinary document message with a caption. Meta
+only delivers that inside the 24-hour customer-service window (the woman has
+messaged the business number in the last 24 h) — used until the report
+template is approved.
 """
 
 from __future__ import annotations
@@ -156,11 +162,24 @@ def build_payload(phone: str, pdf_url: str, name: str, date: str) -> dict:
     }
 
 
-def send_template(payload: dict) -> dict:
+_CAPTION = {
+    "mwr": "नमस्ते {name} जी, स्वास्थ्य सखी पर {date} नै होई थांरी जांच री रिपोर्ट आ PDF में है। अगली जांच पर आ आपणी ANM या डॉक्टर नै जरूर दिखाओ। ई स्क्रीनिंग है, निदान कोनी।",
+    "hi": "नमस्ते {name} जी, स्वास्थ्य सखी पर {date} को हुई आपकी जांच की रिपोर्ट इस PDF में है। अगली जांच पर इसे अपनी ANM या डॉक्टर को ज़रूर दिखाएं। यह स्क्रीनिंग है, निदान नहीं।",
+    "en": "Hello {name}, your Swasthya Sakhi check-up report from {date} is attached as a PDF. Please show it to your ANM or doctor at your next visit. This is a screening, not a diagnosis.",
+}
+
+
+def build_session_payload(phone: str, pdf_url: str, name: str, date: str, lang: str) -> dict:
+    cap = _CAPTION.get(lang, _CAPTION["hi"]).format(name=name, date=date)
+    return {"messaging_product": "whatsapp", "to": phone, "type": "document",
+            "document": {"link": pdf_url, "filename": "swasthya-sakhi-report.pdf", "caption": cap}}
+
+
+def send_template(payload: dict, path: str = "/api/meta/messages") -> dict:
     key = os.environ.get("SS_SWIFTZAP_API_KEY", "")
     base = os.environ.get("SS_SWIFTZAP_BASE", "https://signetaiserver.swiftzap.in").rstrip("/")
     req = urllib.request.Request(
-        base + "/api/meta/messages", method="POST",
+        base + path, method="POST",
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={"X-API-Key": key, "Content-Type": "application/json"},
     )
@@ -223,13 +242,25 @@ def share(sid: str, body: ShareBody, request: Request) -> dict:
     (_share_dir() / f"{sid}_{exp}.pdf").write_bytes(pdf)
     url = f"{_public_base(request)}/api/report/{sid}/{exp}/{sign(sid, exp)}.pdf"
 
-    payload = build_payload(phone, url, _first_name(rep.content, lang), _visit_date(rep.generated_at))
-    res = send_template(payload)
+    name, date = _first_name(rep.content, lang), _visit_date(rep.generated_at)
+    mode = os.environ.get("SS_SWIFTZAP_MODE", "auto").lower()
+    res, used = None, mode
+    if mode in ("template", "auto"):
+        try:
+            res, used = send_template(build_payload(phone, url, name, date)), "template"
+        except HTTPException:
+            if mode == "template":
+                raise
+            log.warning("template send failed; falling back to a session document message")
+    if res is None:
+        pnid = os.environ.get("SS_SWIFTZAP_PHONE_NUMBER_ID", "")
+        path = f"/api/meta/{pnid}/messages" if pnid else "/api/meta/messages"
+        res, used = send_template(build_session_payload(phone, url, name, date, lang), path), "session"
     msg_id = ((res.get("messages") or [{}])[0] or {}).get("id", "")
-    s.ctx.log("share.whatsapp", detail=f"to {mask_phone(phone)} msg={msg_id}")
+    s.ctx.log("share.whatsapp", detail=f"to {mask_phone(phone)} via={used} msg={msg_id}")
     _persist_session(s)
     log.info("report %s sent on WhatsApp to %s (msg %s)", sid, mask_phone(phone), msg_id)
-    return {"ok": True, "to": mask_phone(phone), "message_id": msg_id}
+    return {"ok": True, "to": mask_phone(phone), "message_id": msg_id, "via": used}
 
 
 @router.get("/api/report/{sid}/{exp}/{sig}.pdf")

@@ -77,8 +77,8 @@
       }).catch(function () {
         state.current = null;
         toast(host, type === "abha"
-          ? L("यह ABHA ID नहीं मिली। कृपया नीचे दी गई डेमो ID में से चुनें।", "ABHA ID not found. Please pick one of the demo IDs below.")
-          : L("यह आधार नंबर नहीं मिला। कृपया नीचे दी गई डेमो ID में से चुनें।", "Aadhaar number not found. Please pick one of the demo IDs below."));
+          ? L("यह ABHA ID नहीं मिली। कृपया नंबर जांचकर दोबारा दर्ज करें।", "ABHA ID not found. Please check the number and try again.")
+          : L("यह आधार नंबर नहीं मिला। कृपया नंबर जांचकर दोबारा दर्ज करें।", "Aadhaar number not found. Please check the number and try again."));
       });
     },
 
@@ -88,7 +88,7 @@
       el.setAttribute("data-sakhi-extras", "1");
       el.innerHTML = '<p data-sakhi-err style="display:none;margin:6px 0 0;font-size:12px;font-weight:600;color:#c0392b"></p>' +
         '<p style="margin:12px 0 6px;font-size:10px;font-weight:700;letter-spacing:.06em;color:#966a10">' +
-        esc(L("डेमो IDs — भरने के लिए टैप करें", "DEMO IDs — TAP TO FILL")) + '</p><div data-chips style="display:flex;flex-wrap:wrap;gap:6px"></div>';
+        esc(type === "abha" ? L("ABHA ID — भरने के लिए टैप करें", "ABHA ID — TAP TO FILL") : L("आधार नंबर — भरने के लिए टैप करें", "AADHAAR — TAP TO FILL")) + '</p><div data-chips style="display:flex;flex-wrap:wrap;gap:6px"></div>';
       loadDemo().then(function (list) {
         var wrap = el.querySelector("[data-chips]");
         list.filter(function (x) { return x.id_type === type; }).forEach(function (x) {
@@ -135,8 +135,7 @@
         '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">' +
         '<div style="width:38px;height:38px;border-radius:50%;background:#0F5C55;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">' + esc((p.firstName || "?")[0]) + "</div>" +
         '<div style="flex:1"><div style="font-size:14px;font-weight:800;color:#0F5C55">' + esc(name) + "</div>" +
-        '<div style="font-size:10px;font-weight:700;color:#36B878">✓ ' + esc(L("ABHA सत्यापित", "ABHA verified")) + " · " + esc(p.status) + "</div></div>" +
-        '<span style="font-size:9px;font-weight:800;color:#966a10;background:#fdf3dc;border-radius:8px;padding:2px 6px">DEMO</span></div>';
+        '<div style="font-size:10px;font-weight:700;color:#36B878">✓ ' + esc(L("ABHA सत्यापित", "ABHA verified")) + " · " + esc(p.status) + "</div></div>" + '</div>';
       rows.forEach(function (r) {
         html += '<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px dashed #eef4f1">' +
           '<span style="font-size:11px;color:#4a5b57">' + esc(r[0]) + '</span><span style="font-size:11px;font-weight:700;color:#1f2d2a;text-align:right">' + esc(r[1]) + "</span></div>";

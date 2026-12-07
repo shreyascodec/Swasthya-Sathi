@@ -85,7 +85,8 @@ def test_share_paths(monkeypatch):
     sent = []
     monkeypatch.setenv("SS_SHARE_SECRET", "test-secret")
     monkeypatch.setenv("SS_PUBLIC_BASE_URL", "https://demo.example")
-    monkeypatch.setattr(ws, "send_template", lambda payload: sent.append(payload) or
+    monkeypatch.setenv("SS_SWIFTZAP_MODE", "template")
+    monkeypatch.setattr(ws, "send_template", lambda payload, path="/api/meta/messages": sent.append(payload) or
                         {"status": True, "messages": [{"id": "wamid.1"}]})
     with TestClient(m.app) as client:
         monkeypatch.delenv("SS_SWIFTZAP_API_KEY", raising=False)
@@ -125,3 +126,27 @@ def test_provider_error_is_502(monkeypatch):
     with pytest.raises(ws.HTTPException) as e:
         ws.send_template({"x": 1})
     assert e.value.status_code == 502 and "template not approved" in e.value.detail
+
+
+def test_auto_mode_falls_back_to_session_document(monkeypatch):
+    calls = []
+
+    def fake(payload, path="/api/meta/messages"):
+        calls.append((payload["type"], path))
+        if payload["type"] == "template":
+            raise ws.HTTPException(502, "whatsapp send failed: template does not exist")
+        return {"status": True, "messages": [{"id": "wamid.2"}]}
+
+    monkeypatch.setenv("SS_SHARE_SECRET", "test-secret")
+    monkeypatch.setenv("SS_PUBLIC_BASE_URL", "https://demo.example")
+    monkeypatch.setenv("SS_SWIFTZAP_API_KEY", "k")
+    monkeypatch.setenv("SS_SWIFTZAP_MODE", "auto")
+    monkeypatch.delenv("SS_SWIFTZAP_PHONE_NUMBER_ID", raising=False)
+    monkeypatch.setattr(ws, "send_template", fake)
+    with TestClient(m.app) as client:
+        sid = _session(client)
+        r = client.post(f"/api/session/{sid}/share", json={"phone": "9876543210"})
+        assert r.status_code == 200 and r.json()["via"] == "session"
+    assert calls == [("template", "/api/meta/messages"), ("document", "/api/meta/messages")]
+    p = ws.build_session_payload("919876543210", "https://x/r.pdf", "कविता", "07/12/2026", "hi")
+    assert p["document"]["link"] == "https://x/r.pdf" and "कविता" in p["document"]["caption"]
