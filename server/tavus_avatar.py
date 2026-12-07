@@ -143,28 +143,23 @@ def session(body: SessionBody) -> dict:
     return {"session_id": cid, "session_token": url, "avatar_id": _FACE or _PAL}
 
 
-_poster: dict | None = None
+_POSTER = Path(__file__).resolve().parent / "static" / "avatar-poster.jpg"
 
 
 @router.get("/api/avatar/info")
 def info() -> dict:
-    """Still photo of the face for the idle Welcome screen (no billable call
-    until the patient taps Get Started). Uses the PAL's default face unless
-    SS_TAVUS_FACE_ID overrides it; cached after the first lookup."""
-    global _poster
-    if _poster is None:
-        thumb = None
-        try:
-            face = _FACE
-            if not face and _PAL:
-                face = _call("GET", f"/v2/pals/{_PAL}").get("default_face_id")
-            if face:
-                f = _call("GET", f"/v2/faces/{face}")
-                thumb = f.get("thumbnail_image_url")
-        except HTTPException:
-            return {"thumbnail": None, "name": "Swasthya Sakhi"}  # retry next time
-        _poster = {"thumbnail": thumb, "name": "Swasthya Sakhi"}
-    return _poster
+    """Still photo for the idle Welcome screen (no billable call until the
+    patient taps Get Started). Served from this box — no Tavus API or CDN call
+    — so the starting screen always shows the face. Replace
+    server/static/avatar-poster.jpg when the PAL's face changes."""
+    return {"thumbnail": "/avatar-poster.jpg" if _POSTER.exists() else None,
+            "name": "Swasthya Sakhi"}
+
+
+@router.get("/avatar-poster.jpg")
+def poster() -> Response:
+    return Response(_POSTER.read_bytes(), media_type="image/jpeg",
+                    headers={"Cache-Control": "public, max-age=3600"})
 
 
 def _say_audio(cid: str, text: str, lang: str) -> bool:
