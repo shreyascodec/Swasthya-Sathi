@@ -106,6 +106,10 @@ app = FastAPI(title="Swasthya Sakhi API", version=APP_VERSION, lifespan=lifespan
 # routes win over the Brenin proxy routes defined further down.
 from server import tavus_avatar  # noqa: E402
 
+from server import demo_ids  # noqa: E402
+
+app.include_router(demo_ids.router)  # demo ABHA / Aadhaar lookup for the kiosk ID screen
+
 if tavus_avatar.enabled():
     app.include_router(tavus_avatar.router)
     log.info("avatar: direct Tavus (pal=%s face=%s voice=%s)", tavus_avatar._PAL,

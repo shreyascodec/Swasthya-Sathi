@@ -56,6 +56,8 @@ def assemble_content(ctx: SessionContext) -> dict:
 
     return {
         "patient_language": ctx.lang,
+        # Verified identity (ABHA / Aadhaar) from the kiosk, if the patient gave one.
+        "patient": ctx.patient,
         "facility": summary.get("facility"),
         "doctor": summary.get("doctor"),
         "report_dates": summary.get("report_dates", []),

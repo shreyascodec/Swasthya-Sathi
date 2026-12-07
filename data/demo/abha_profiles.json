@@ -1,0 +1,217 @@
+{
+  "_note": "DEMO ONLY — fictional people matching the sample ANC reports in data/demo/out. Profile fields follow the ABDM HIE-CM v3 'Get ABHA profile' response (GET /abha/api/v3/profile/account, docs.abdm.gov.in). ABHA numbers use a 91-5005..91-5008 demo block; Aadhaar numbers deliberately FAIL the Verhoeff checksum, so none of them can be a real Aadhaar number.",
+  "records": [
+    {
+      "aadhaar": "987654000501",
+      "demo_report": "data/demo/out/05_*_anc_lab.png",
+      "profile": {
+        "ABHANumber": "91-5005-0026-0005",
+        "preferredAbhaAddress": "lakshmi.yadav0005@sbx",
+        "mobile": "******7342",
+        "firstName": "Lakshmi",
+        "middleName": "",
+        "lastName": "Yadav",
+        "name": "Lakshmi Yadav",
+        "yearOfBirth": "2000",
+        "dayOfBirth": "14",
+        "monthOfBirth": "03",
+        "gender": "F",
+        "profilePhoto": "",
+        "status": "ACTIVE",
+        "stateCode": "9",
+        "districtCode": "",
+        "pincode": "221002",
+        "address": "House 21, Lanka Mohalla, Varanasi",
+        "kycPhoto": "",
+        "stateName": "UTTAR PRADESH",
+        "districtName": "VARANASI",
+        "subdistrictName": "Varanasi Sadar",
+        "authMethods": [
+          "MOBILE_OTP",
+          "AADHAAR_OTP",
+          "DEMOGRAPHICS"
+        ],
+        "tags": {},
+        "kycVerified": true,
+        "verificationStatus": "VERIFIED",
+        "verificationType": "AADHAAR",
+        "localizedDetails": {
+          "name": "लक्ष्मी यादव",
+          "stateName": "उत्तर प्रदेश",
+          "districtName": "वाराणसी",
+          "villageName": "",
+          "townName": "वाराणसी",
+          "gender": "महिला",
+          "localizedLabels": {
+            "name": "नाम",
+            "abhaNumber": "आभा संख्या",
+            "abhaAddress": "आभा पता",
+            "gender": "लिंग",
+            "dob": "जन्म तिथि",
+            "mobile": "मोबाइल"
+          }
+        },
+        "createdDate": "15-06-2026"
+      }
+    },
+    {
+      "aadhaar": "987654000600",
+      "demo_report": "data/demo/out/06_*_anc_lab.png",
+      "profile": {
+        "ABHANumber": "91-5006-0024-0006",
+        "preferredAbhaAddress": "priya.devi0006@sbx",
+        "mobile": "******5518",
+        "firstName": "Priya",
+        "middleName": "",
+        "lastName": "Devi",
+        "name": "Priya Devi",
+        "yearOfBirth": "2002",
+        "dayOfBirth": "02",
+        "monthOfBirth": "08",
+        "gender": "F",
+        "profilePhoto": "",
+        "status": "ACTIVE",
+        "stateCode": "8",
+        "districtCode": "",
+        "pincode": "305001",
+        "address": "12, Ganj Road, Ajmer",
+        "kycPhoto": "",
+        "stateName": "RAJASTHAN",
+        "districtName": "AJMER",
+        "subdistrictName": "Ajmer",
+        "authMethods": [
+          "MOBILE_OTP",
+          "AADHAAR_OTP",
+          "DEMOGRAPHICS"
+        ],
+        "tags": {},
+        "kycVerified": true,
+        "verificationStatus": "VERIFIED",
+        "verificationType": "AADHAAR",
+        "localizedDetails": {
+          "name": "प्रिया देवी",
+          "stateName": "राजस्थान",
+          "districtName": "अजमेर",
+          "villageName": "",
+          "townName": "अजमेर",
+          "gender": "महिला",
+          "localizedLabels": {
+            "name": "नाम",
+            "abhaNumber": "आभा संख्या",
+            "abhaAddress": "आभा पता",
+            "gender": "लिंग",
+            "dob": "जन्म तिथि",
+            "mobile": "मोबाइल"
+          }
+        },
+        "createdDate": "15-06-2026"
+      }
+    },
+    {
+      "aadhaar": "987654000700",
+      "demo_report": "data/demo/out/07_*_anc_lab.png",
+      "profile": {
+        "ABHANumber": "91-5007-0031-0007",
+        "preferredAbhaAddress": "fatima.bano0007@sbx",
+        "mobile": "******0903",
+        "firstName": "Fatima",
+        "middleName": "",
+        "lastName": "Bano",
+        "name": "Fatima Bano",
+        "yearOfBirth": "1995",
+        "dayOfBirth": "27",
+        "monthOfBirth": "11",
+        "gender": "F",
+        "profilePhoto": "",
+        "status": "ACTIVE",
+        "stateCode": "36",
+        "districtCode": "",
+        "pincode": "500034",
+        "address": "8-2-120, Road No.3, Banjara Hills, Hyderabad",
+        "kycPhoto": "",
+        "stateName": "TELANGANA",
+        "districtName": "HYDERABAD",
+        "subdistrictName": "Khairatabad",
+        "authMethods": [
+          "MOBILE_OTP",
+          "AADHAAR_OTP",
+          "DEMOGRAPHICS"
+        ],
+        "tags": {},
+        "kycVerified": true,
+        "verificationStatus": "VERIFIED",
+        "verificationType": "AADHAAR",
+        "localizedDetails": {
+          "name": "फ़ातिमा बानो",
+          "stateName": "तेलंगाना",
+          "districtName": "हैदराबाद",
+          "villageName": "",
+          "townName": "हैदराबाद",
+          "gender": "महिला",
+          "localizedLabels": {
+            "name": "नाम",
+            "abhaNumber": "आभा संख्या",
+            "abhaAddress": "आभा पता",
+            "gender": "लिंग",
+            "dob": "जन्म तिथि",
+            "mobile": "मोबाइल"
+          }
+        },
+        "createdDate": "15-06-2026"
+      }
+    },
+    {
+      "aadhaar": "987654000800",
+      "demo_report": "data/demo/out/08_*_anc_lab.png",
+      "profile": {
+        "ABHANumber": "91-5008-0022-0008",
+        "preferredAbhaAddress": "kavita.kumari0008@sbx",
+        "mobile": "******2276",
+        "firstName": "Kavita",
+        "middleName": "",
+        "lastName": "Kumari",
+        "name": "Kavita Kumari",
+        "yearOfBirth": "2004",
+        "dayOfBirth": "09",
+        "monthOfBirth": "05",
+        "gender": "F",
+        "profilePhoto": "",
+        "status": "ACTIVE",
+        "stateCode": "10",
+        "districtCode": "",
+        "pincode": "800001",
+        "address": "Ward 14, Boring Road, Patna",
+        "kycPhoto": "",
+        "stateName": "BIHAR",
+        "districtName": "PATNA",
+        "subdistrictName": "Patna Sadar",
+        "authMethods": [
+          "MOBILE_OTP",
+          "AADHAAR_OTP",
+          "DEMOGRAPHICS"
+        ],
+        "tags": {},
+        "kycVerified": true,
+        "verificationStatus": "VERIFIED",
+        "verificationType": "AADHAAR",
+        "localizedDetails": {
+          "name": "कविता कुमारी",
+          "stateName": "बिहार",
+          "districtName": "पटना",
+          "villageName": "",
+          "townName": "पटना",
+          "gender": "महिला",
+          "localizedLabels": {
+            "name": "नाम",
+            "abhaNumber": "आभा संख्या",
+            "abhaAddress": "आभा पता",
+            "gender": "लिंग",
+            "dob": "जन्म तिथि",
+            "mobile": "मोबाइल"
+          }
+        },
+        "createdDate": "15-06-2026"
+      }
+    }
+  ]
+}

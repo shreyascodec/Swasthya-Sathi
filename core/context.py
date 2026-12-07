@@ -144,6 +144,8 @@ class SessionContext(BaseModel):
     answers: list[IntakeAnswer] = Field(default_factory=list)
     audio_out: list[AudioClip] = Field(default_factory=list)
     report: FinalReport | None = None
+    # Identity verified at the kiosk (ABHA / Aadhaar), ABDM v3 profile shape.
+    patient: dict | None = None
     audit: list[AuditEvent] = Field(default_factory=list)
 
     def log(self, action: str, actor: str = "system", detail: str | None = None) -> None:
