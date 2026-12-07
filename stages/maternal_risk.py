@@ -105,6 +105,23 @@ _TIER_META = {
     },
 }
 
+# What the woman herself sees/hears, per kiosk language. Worker/doctor copy
+# ("action") stays English for the ANM. Same wording rule as the English: no
+# "high risk" label is ever shown to her.
+_PATIENT_MESSAGE_I18N = {
+    "high": {"hi": "कुछ जांच नतीजों पर डॉक्टर की और जांच ज़रूरी है। कृपया बताए गए स्वास्थ्य केंद्र पर जाएं।"},
+    "moderate": {"hi": "कुछ जांच नतीजों पर डॉक्टर की और जांच ज़रूरी है। कृपया बताए गए स्वास्थ्य केंद्र पर जाएं।"},
+    "low": {"hi": "स्वास्थ्य कार्यकर्ता की सलाह के अनुसार अपनी नियमित जांच जारी रखें।"},
+    "unknown": {"hi": "स्वास्थ्य कार्यकर्ता कुछ और माप लेंगी, फिर आपको अगला कदम बताएंगी।"},
+}
+
+
+def patient_message(tier: str, lang: str | None = "en") -> str:
+    """Patient-facing message for ``tier`` in ``lang`` (falls back to English)."""
+    en = _TIER_META[tier]["patient_message"]
+    return _PATIENT_MESSAGE_I18N.get(tier, {}).get((lang or "en").lower()[:2], en)
+
+
 # Prototype Q&A: assessment should not be treated as complete without these.
 _MANDATORY = ("hemoglobin", "bloodpressure", "gestationalage")
 
@@ -133,7 +150,7 @@ def _is_age(name: str) -> bool:
 
 
 def assess_maternal_risk(findings, interpretations, *, questions=None, answers=None,
-                         gestational_age=None) -> dict:
+                         gestational_age=None, lang: str | None = "en") -> dict:
     """Compute the maternal risk assessment. Pure; inputs are plain dicts/objects."""
     findings = findings or []
     interpretations = interpretations or []
@@ -298,7 +315,8 @@ def assess_maternal_risk(findings, interpretations, *, questions=None, answers=N
         "tier": tier,
         "tier_label": meta["label"],
         "action": meta["action"],
-        "patient_message": meta["patient_message"],
+        "patient_message": patient_message(tier, lang),
+        "patient_message_en": meta["patient_message"],
         "worker_action": meta["action"],
         "reasons": reasons,
         "red_flags": red_flags,

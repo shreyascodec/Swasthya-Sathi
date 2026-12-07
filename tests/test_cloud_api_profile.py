@@ -30,3 +30,17 @@ def test_missing_keys_fail_soft(monkeypatch) -> None:
         mm.get("llm")
     with pytest.raises(TTSUnavailable):
         mm.get("tts")
+
+
+def test_patient_message_follows_session_language() -> None:
+    from stages.maternal_risk import _TIER_META, assess_maternal_risk, patient_message
+
+    for tier in _TIER_META:
+        hi = patient_message(tier, "hi")
+        assert any("ऀ" <= ch <= "ॿ" for ch in hi), tier   # Devanagari
+        assert patient_message(tier, "en") == _TIER_META[tier]["patient_message"]
+    r_hi = assess_maternal_risk([], [], lang="hi")
+    r_en = assess_maternal_risk([], [])
+    assert r_hi["patient_message"] == patient_message(r_hi["tier"], "hi")
+    assert r_hi["patient_message_en"] == r_en["patient_message"]
+    assert r_hi["worker_action"] == r_en["worker_action"]          # ANM copy stays English

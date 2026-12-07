@@ -95,7 +95,7 @@ class InterpretStage(Stage):
         # path is untouched.
         if cfg.get("mode") == "maternal" and ctx.summary is not None:
             from stages.maternal_risk import assess_maternal_risk
-            ctx.summary.content["maternal_risk"] = assess_maternal_risk(findings, flags)
+            ctx.summary.content["maternal_risk"] = assess_maternal_risk(findings, flags, lang=ctx.lang)
 
         contradictions = self._narrative_contradictions(ctx, flags)
 

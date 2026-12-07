@@ -49,7 +49,7 @@ def assemble_content(ctx: SessionContext) -> dict:
         findings = summary.get("lab_findings", [])
         maternal_risk = assess_maternal_risk(
             findings, ctx.interpretations,
-            questions=ctx.questions, answers=ctx.answers,
+            questions=ctx.questions, answers=ctx.answers, lang=ctx.lang,
         )
         if ctx.summary is not None:
             ctx.summary.content["maternal_risk"] = maternal_risk
