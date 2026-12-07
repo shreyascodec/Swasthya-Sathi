@@ -110,6 +110,10 @@ from server import demo_ids  # noqa: E402
 
 app.include_router(demo_ids.router)  # demo ABHA / Aadhaar lookup for the kiosk ID screen
 
+from server import whatsapp_share  # noqa: E402
+
+app.include_router(whatsapp_share.router)  # patient-copy PDF to WhatsApp (SwiftZap)
+
 if tavus_avatar.enabled():
     app.include_router(tavus_avatar.router)
     log.info("avatar: direct Tavus (pal=%s face=%s voice=%s)", tavus_avatar._PAL,
