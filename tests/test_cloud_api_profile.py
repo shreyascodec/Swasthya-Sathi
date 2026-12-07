@@ -1,0 +1,32 @@
+"""SS_ENV=cloud_api: GPU-free web demo profile (Bedrock LLM, ElevenLabs TTS)."""
+
+import pytest
+
+import models  # noqa: F401  (registers adapters)
+from core.env import AppConfig
+from core.model_manager import ModelManager
+from models.llm_base import LLMUnavailable
+from models.tts_base import TTSUnavailable
+
+
+def test_cloud_api_is_cpu_only_with_hosted_llm_and_tts() -> None:
+    cfg = AppConfig.load("cloud_api")
+    assert cfg.env.device == "cpu"
+    assert cfg.models["llm"]["primary"]["impl"] == "bedrock_llm"
+    assert cfg.models["tts"]["primary"]["impl"] == "elevenlabs_tts"
+    assert cfg.models["tts_en"]["primary"]["impl"] == "elevenlabs_tts"
+    # No local model may be placed on a GPU.
+    for name in ("ocr", "image_tag", "llm", "tts", "tts_en"):
+        assert cfg.models[name]["primary"]["device"] == "cpu", name
+    assert cfg.stages["interpret"]["mode"] == "maternal"
+
+
+def test_missing_keys_fail_soft(monkeypatch) -> None:
+    for k in ("AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_AWS_API_KEY",
+              "SS_ELEVENLABS_API_KEY", "ELEVENLABS_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    mm = ModelManager(AppConfig.load("cloud_api"))
+    with pytest.raises(LLMUnavailable):
+        mm.get("llm")
+    with pytest.raises(TTSUnavailable):
+        mm.get("tts")

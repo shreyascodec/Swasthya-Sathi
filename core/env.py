@@ -18,7 +18,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, Field
 
-VALID_ENVS = ("local", "dev_4060", "cloud", "cloud_flagship", "orin")
+VALID_ENVS = ("local", "dev_4060", "cloud", "cloud_flagship", "cloud_api", "orin")
 DEFAULT_ENV = "dev_4060"
 ENV_VAR = "SS_ENV"
 

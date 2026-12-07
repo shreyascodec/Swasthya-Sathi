@@ -60,3 +60,6 @@ summary.md
 # Hugging Face token (secret) — used to lift download rate limits. NEVER commit.
 config/hf_token.txt
 
+
+# web demo secrets (cloud_api)
+.env.webapp

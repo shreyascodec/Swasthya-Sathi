@@ -29,3 +29,6 @@ from models import stt_faster_whisper, stt_stub  # noqa: F401,E402
 # non-commercial (CC-BY-NC-SA / IIT-M) — see commercial.md §0 / record.md §9.
 # (IndicF5 / MMS / AI4Bharat FastPitch were benchmarked and removed.)
 from models import tts_kokoro, tts_piper, tts_stub  # noqa: F401,E402
+
+# Hosted adapters for the GPU-free web demo (SS_ENV=cloud_api). Deps are lazy.
+from models import llm_bedrock, tts_elevenlabs  # noqa: F401,E402

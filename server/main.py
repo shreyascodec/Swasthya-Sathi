@@ -1409,7 +1409,8 @@ def serve_file(path: str, request: Request) -> Response:
 # Canonical URL: /avatar/characters/... (must not collide with SPA /assets/*).
 # Look under dist first (production), then frontend/public (dev / no-dist).
 _FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
-_DIST = _FRONTEND / "dist"
+# SS_DIST points at another built SPA (the cloud_api web demo serves webapp/dist).
+_DIST = Path(os.environ["SS_DIST"]).resolve() if os.environ.get("SS_DIST") else _FRONTEND / "dist"
 _AVATAR_CANDIDATES = [
     (_DIST / "avatar" / "characters").resolve(),
     (_DIST / "assets" / "characters").resolve(),          # legacy path

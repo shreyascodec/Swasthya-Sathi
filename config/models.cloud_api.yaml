@@ -1,0 +1,31 @@
+# Model overrides for SS_ENV=cloud_api (GPU-free web demo). Deep-merged over
+# config/models.yaml. Every local model is pinned to CPU; the LLM and TTS are
+# hosted APIs. Safety logic (faithfulness gate, deterministic interpret) is
+# stage code and is unchanged.
+
+ocr:
+  primary: {device: cpu, precision: fp32, vram_mb: 0}
+
+image_tag:
+  primary: {device: cpu, vram_mb: 0}
+
+llm:
+  # Claude Sonnet via Amazon Bedrock. Needs AWS_BEARER_TOKEN_BEDROCK + AWS_REGION.
+  # SS_BEDROCK_MODEL overrides the model id.
+  primary: {impl: bedrock_llm, model: "anthropic.claude-sonnet-5-5", region: us-east-1,
+            effort: low, device: cpu, vram_mb: 0}
+
+stt:
+  # The kiosk sends the browser's transcript, so server STT is a fallback only.
+  primary: {device: cpu, vram_mb: 0}
+  multilingual: {compute: int8, device: cpu, vram_mb: 0}
+
+tts:
+  # ElevenLabs multilingual voice (Hindi + English). Needs SS_ELEVENLABS_API_KEY;
+  # SS_ELEVENLABS_VOICE_ID / SS_ELEVENLABS_MODEL override.
+  primary: {impl: elevenlabs_tts, model: eleven_multilingual_v2, voice: "21m00Tcm4TlvDq8ikWAM",
+            sample_rate: 22050, device: cpu, vram_mb: 0, pinned: false, keep_warm: true}
+
+tts_en:
+  primary: {impl: elevenlabs_tts, model: eleven_multilingual_v2, voice: "21m00Tcm4TlvDq8ikWAM",
+            sample_rate: 22050, device: cpu, vram_mb: 0, keep_warm: true}
