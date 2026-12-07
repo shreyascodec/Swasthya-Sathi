@@ -10,7 +10,7 @@ Auth: a Bedrock API key (bearer token) via ``AWS_BEARER_TOKEN_BEDROCK``, plus
 
     llm.primary:
       impl: bedrock_llm
-      model: anthropic.claude-sonnet-5-5
+      model: anthropic.claude-sonnet-5
       region: us-east-1
       effort: low          # summary extraction is not a hard-reasoning task
 """
@@ -44,7 +44,7 @@ class BedrockClaudeAdapter(LLMAdapterBase):
             raise LLMUnavailable("AWS_BEARER_TOKEN_BEDROCK not set — Bedrock LLM unavailable")
         region = (os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
                   or self.spec.get("region", "us-east-1"))
-        self.model_id = os.environ.get("SS_BEDROCK_MODEL") or self.model_id or "anthropic.claude-sonnet-5-5"
+        self.model_id = os.environ.get("SS_BEDROCK_MODEL") or self.model_id or "anthropic.claude-sonnet-5"
         return AnthropicBedrockMantle(aws_region=region, timeout=120.0, max_retries=2)
 
     def _generate(self, system: str, user: str, max_tokens: int, temperature: float) -> str:

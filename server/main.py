@@ -101,6 +101,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Swasthya Sakhi API", version=APP_VERSION, lifespan=lifespan)
+
+# Direct Tavus avatar (cloud_api web demo): registered first so its /api/avatar/*
+# routes win over the Brenin proxy routes defined further down.
+from server import tavus_avatar  # noqa: E402
+
+if tavus_avatar.enabled():
+    app.include_router(tavus_avatar.router)
+    log.info("avatar: direct Tavus (pal=%s face=%s voice=%s)", tavus_avatar._PAL,
+             tavus_avatar._FACE, tavus_avatar._VOICE)
 if CFG.allowed_origins:
     app.add_middleware(
         CORSMiddleware,

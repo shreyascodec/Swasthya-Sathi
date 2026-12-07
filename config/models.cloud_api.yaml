@@ -12,7 +12,7 @@ image_tag:
 llm:
   # Claude Sonnet via Amazon Bedrock. Needs AWS_BEARER_TOKEN_BEDROCK + AWS_REGION.
   # SS_BEDROCK_MODEL overrides the model id.
-  primary: {impl: bedrock_llm, model: "anthropic.claude-sonnet-5-5", region: us-east-1,
+  primary: {impl: bedrock_llm, model: "anthropic.claude-sonnet-5", region: us-east-1,
             effort: low, device: cpu, vram_mb: 0}
 
 stt:
