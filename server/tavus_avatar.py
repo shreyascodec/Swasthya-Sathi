@@ -41,6 +41,10 @@ _KEY = os.environ.get("SS_TAVUS_API_KEY", "")
 _PAL = os.environ.get("SS_TAVUS_PAL_ID", "")
 _FACE = os.environ.get("SS_TAVUS_FACE_ID", "")
 _VOICE = os.environ.get("SS_TAVUS_VOICE", "elevenlabs").lower()
+# A full-pipeline PAL greets on join in its own voice, and audio echo sent while
+# it is still talking is dropped — that swallowed the kiosk's welcome line. A
+# one-word custom greeting finishes long before the first kiosk line arrives.
+_GREETING = os.environ.get("SS_TAVUS_GREETING", "नमस्ते।")
 _ECHO_SR = 16000          # 1 s of PCM16 @16 kHz = 32 KB raw, ~43 KB base64 (< 64 KB cap)
 _CHUNK_BYTES = 44800      # 1.4 s of PCM16 @16 kHz -> ~60 KB base64, under the 64 KB cap
 _SDK = Path(__file__).resolve().parent / "static" / "tavus-avatar-sdk.js"
@@ -124,6 +128,8 @@ def session(body: SessionBody) -> dict:
             "participant_absent_timeout": 90,
         },
     }
+    if _GREETING.strip():
+        payload["custom_greeting"] = _GREETING
     if _PAL:
         payload["pal_id"] = _PAL
     if _FACE:
