@@ -47,8 +47,12 @@ def check() -> int:
     except Exception as exc:  # noqa: BLE001
         ok = False
         print("TTS (ElevenLabs) FAILED:", exc)
-    print("Avatar key set:", bool(os.environ.get("SS_BRENIN_API_KEY")),
-          "| avatar id set:", bool(os.environ.get("SS_BRENIN_AVATAR_ID")))
+    if os.environ.get("SS_TAVUS_API_KEY"):
+        print("Avatar: direct Tavus | PAL set:", bool(os.environ.get("SS_TAVUS_PAL_ID")),
+              "| voice:", os.environ.get("SS_TAVUS_VOICE", "elevenlabs"))
+    else:
+        print("Avatar: Brenin proxy | key set:", bool(os.environ.get("SS_BRENIN_API_KEY")),
+              "| avatar id set:", bool(os.environ.get("SS_BRENIN_AVATAR_ID")))
     return 0 if ok else 1
 
 

@@ -1,0 +1,12 @@
+fastapi>=0.111
+uvicorn>=0.30
+python-multipart>=0.0.9
+pydantic>=2.7
+PyYAML>=6.0
+numpy>=1.26,<2
+opencv-python-headless>=4.9,<5
+PyMuPDF>=1.24
+rapidocr>=3.0
+onnxruntime>=1.17
+pillow
+anthropic[bedrock]>=2.17
