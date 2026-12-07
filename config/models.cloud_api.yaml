@@ -16,8 +16,11 @@ llm:
             effort: low, device: cpu, vram_mb: 0}
 
 stt:
-  # The kiosk sends the browser's transcript, so server STT is a fallback only.
-  primary: {device: cpu, vram_mb: 0}
+  # The kiosk sends the browser's transcript; this transcribes the recording when
+  # the browser produced none (other browsers, noise). ElevenLabs Scribe v2 keeps
+  # Marwadi words verbatim (v1 rewrote them into standard Hindi). Same API key as
+  # the TTS voice; SS_ELEVENLABS_STT_MODEL overrides the model.
+  primary: {impl: elevenlabs_stt, model: scribe_v2, timeout_s: 30, device: cpu, vram_mb: 0}
   multilingual: {compute: int8, device: cpu, vram_mb: 0}
 
 tts:

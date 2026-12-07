@@ -32,6 +32,7 @@ class Pattern:
     trigger: dict
     text_en: str
     text_hi: str
+    text_mwr: str = ""
 
 
 @dataclass
@@ -49,6 +50,9 @@ class IntakeFacts:
     report_dates: list[str] = field(default_factory=list)
     medications: list[str] = field(default_factory=list)
     today: date = field(default_factory=date.today)
+    # From the verified ABHA / Aadhaar profile when the patient identified
+    # herself; stays None for an anonymous visit (no profile question).
+    patient_age: int | None = None
 
 
 @dataclass
@@ -59,6 +63,19 @@ class SelectedQuestion:
     text_en: str
     text_hi: str
     priority: int
+    text_mwr: str = ""
+
+
+def localized_text(q, lang: str | None) -> str:
+    """The question text for ``lang``. Marwadi falls back to Hindi (same script,
+    mutually intelligible) and then English; Hindi falls back to English. Text
+    still only ever comes from bank templates — the off-bank guardrail holds."""
+    lang = (lang or "en").strip().lower()
+    if lang == "mwr":
+        return q.text_mwr or q.text_hi or q.text_en
+    if lang == "hi":
+        return q.text_hi or q.text_en
+    return q.text_en
 
 
 def _norm(s: str) -> str:
@@ -73,7 +90,8 @@ def load_question_bank(path: str | Path = DEFAULT_BANK) -> list[Pattern]:
     return [
         Pattern(id=p["id"], category=p.get("category", "standard_history"),
                 priority=int(p.get("priority", 0)), trigger=p.get("trigger", {}),
-                text_en=p.get("text_en", ""), text_hi=p.get("text_hi", ""))
+                text_en=p.get("text_en", ""), text_hi=p.get("text_hi", ""),
+                text_mwr=p.get("text_mwr", ""))
         for p in data.get("patterns", [])
     ]
 
@@ -173,6 +191,17 @@ def evaluate(patterns: list[Pattern], facts: IntakeFacts,
                 continue
             slots = {"drug": facts.medications[0]}
             slot_label = facts.medications[0]
+        elif ttype == "patient_age":
+            # Profile-grounded: bound to the verified ID's date of birth, so a
+            # patient who identified herself gets an age-appropriate history
+            # question (PMSMA: <18 and >35 are high-risk age bands).
+            age = facts.patient_age
+            if age is None:
+                continue
+            if not (int(t.get("min", 0)) <= age <= int(t.get("max", 200))):
+                continue
+            slots = {"age": age}
+            slot_label = "age"
         else:
             continue
 
@@ -203,7 +232,7 @@ def looks_medical(facts: IntakeFacts) -> bool:
 
 def select(patterns: list[Pattern], facts: IntakeFacts, max_questions: int = 5,
            stale_report_months: int = 6, max_standard: int = 2,
-           max_grounded: int = 3) -> list[SelectedQuestion]:
+           max_grounded: int = 3, max_profile: int = 1) -> list[SelectedQuestion]:
     """Fire triggers and pick questions, grounded (report-specific) ones first.
 
     Strict guardrail: a document with no recognised clinical content gets ZERO
@@ -224,6 +253,11 @@ def select(patterns: list[Pattern], facts: IntakeFacts, max_questions: int = 5,
     ask: all danger signs + up to ``max_grounded`` report-specific follow-ups +
     a generic filler ONLY when nothing grounded fired (so a normal report still
     gets the "anything else?" prompt without padding a flagged one).
+
+    Profile questions (``patient_age``, from the verified ID) are a reserved
+    bucket of ``max_profile``, asked FIRST — history before symptoms, as an ANM
+    would — and kept out of the report budget so they never displace a flagged
+    value's follow-up.
     """
     if not looks_medical(facts):
         return []
@@ -240,7 +274,10 @@ def select(patterns: list[Pattern], facts: IntakeFacts, max_questions: int = 5,
     def _gtype(m):
         return (m[0].trigger or {}).get("type")
 
-    specific = [m for m in matched if _gtype(m) not in ("always", "danger_sign", "lab_flag_any")]
+    profile = sorted((m for m in matched if _gtype(m) == "patient_age"),
+                     key=lambda m: m[0].priority, reverse=True)[:max_profile]
+    specific = [m for m in matched
+                if _gtype(m) not in ("always", "danger_sign", "lab_flag_any", "patient_age")]
     generic = [m for m in matched if _gtype(m) == "lab_flag_any"]
     specific.sort(key=lambda m: m[0].priority, reverse=True)
 
@@ -277,6 +314,7 @@ def select(patterns: list[Pattern], facts: IntakeFacts, max_questions: int = 5,
         room = max_questions - len(chosen)
         if room > 0:
             chosen += fillers[: min(room, max_standard)]
+    chosen = profile + chosen
 
     out: list[SelectedQuestion] = []
     for p, slots, slot_label in chosen:
@@ -285,6 +323,7 @@ def select(patterns: list[Pattern], facts: IntakeFacts, max_questions: int = 5,
             text_en=_render_template(p.text_en, slots),
             text_hi=_render_template(p.text_hi, slots),
             priority=p.priority,
+            text_mwr=_render_template(p.text_mwr, slots) if p.text_mwr else "",
         ))
     return out
 

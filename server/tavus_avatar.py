@@ -24,6 +24,8 @@ import base64
 import json
 import logging
 import os
+import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -41,13 +43,77 @@ _KEY = os.environ.get("SS_TAVUS_API_KEY", "")
 _PAL = os.environ.get("SS_TAVUS_PAL_ID", "")
 _FACE = os.environ.get("SS_TAVUS_FACE_ID", "")
 _VOICE = os.environ.get("SS_TAVUS_VOICE", "elevenlabs").lower()
-# A full-pipeline PAL greets on join in its own voice, and audio echo sent while
-# it is still talking is dropped — that swallowed the kiosk's welcome line. A
-# one-word custom greeting finishes long before the first kiosk line arrives.
-_GREETING = os.environ.get("SS_TAVUS_GREETING", "नमस्ते।")
+# A full-pipeline PAL greets on join in its OWN (Tavus) voice, and audio echo
+# sent while it is still talking is dropped — that swallowed the kiosk's welcome
+# line. So the join greeting must be (near) silent: a bare danda. It must NOT be
+# a real word: every new conversation plays it — and the kiosk starts a new one
+# on the idle screen, on each return to idle and after 2 idle minutes — so a
+# spoken greeting ("खम्मा घणी") was heard again "in between", in a different
+# voice from the ElevenLabs welcome line that already greets the patient.
+_GREETING = os.environ.get("SS_TAVUS_GREETING", "।")
 _ECHO_SR = 16000          # 1 s of PCM16 @16 kHz = 32 KB raw, ~43 KB base64 (< 64 KB cap)
 _CHUNK_BYTES = 44800      # 1.4 s of PCM16 @16 kHz -> ~60 KB base64, under the 64 KB cap
+_BYTES_PER_S = _ECHO_SR * 2
+_TAIL = b"\x00\x00" * (_ECHO_SR // 5)   # 200 ms of silence closes each line (done=True)
 _SDK = Path(__file__).resolve().parent / "static" / "tavus-avatar-sdk.js"
+
+
+# --- one speaker per conversation -------------------------------------------
+# Every kiosk screen speaks its own line. A /say used to run to completion no
+# matter what: ElevenLabs synthesis plus chunk upload outlasted the audio, so
+# when the patient moved to the next screen the PREVIOUS line kept arriving
+# after the browser's interrupt (the old dialogue "continued" on the new page)
+# and was then chopped mid-word when the new line's audio landed. Two /say calls
+# also ran in parallel threads and could interleave chunks.
+#
+# Now each conversation has a generation counter: a new line bumps it at once,
+# and any older line still streaming stops before its next chunk. If the face
+# may still be talking it is silenced with ONE conversation.interrupt (the
+# browser's own Daily interrupt does not stop this PAL): immediately, in
+# parallel with opening the new audio, when no old chunk is mid-upload; else
+# right after that upload lands, so the interrupt can never be overtaken by a
+# stale chunk. Each Tavus API call costs ~1-1.4 s, so a second interrupt would
+# delay the new line by that much. Lines are sent one at a time under a
+# per-conversation lock, so chunks of two lines can never interleave.
+#
+# Measured from the box: ElevenLabs streams a 7.6 s line in ~0.5 s, while each
+# 1.4 s chunk takes ~0.9 s to upload to Tavus — the upload, not synthesis, sets
+# the pace, so chunks stay 1.4 s (smaller ones would fall behind playback).
+class _Conv:
+    __slots__ = ("gen", "send", "until", "touched", "sending")
+
+    def __init__(self) -> None:
+        self.gen = 0
+        self.send = threading.Lock()
+        self.until = 0.0          # monotonic time the last line's audio should end
+        self.touched = time.monotonic()
+        self.sending = False      # a chunk upload is in flight right now
+
+
+_convs: dict[str, _Conv] = {}
+_convs_lock = threading.Lock()
+
+
+def _claim(cid: str) -> tuple[_Conv, int]:
+    """Register a new line for ``cid``; every older line becomes stale."""
+    now = time.monotonic()
+    with _convs_lock:
+        if len(_convs) > 64:   # drop conversations idle for an hour
+            for k in [k for k, v in _convs.items() if now - v.touched > 3600]:
+                _convs.pop(k, None)
+        c = _convs.get(cid)
+        if c is None:
+            c = _convs[cid] = _Conv()
+        c.gen += 1
+        c.touched = now
+        return c, c.gen
+
+
+def _interrupt(cid: str) -> None:
+    try:
+        _app_message(cid, "conversation.interrupt")
+    except HTTPException:
+        pass   # best effort: the browser also interrupts on a screen change
 
 router = APIRouter()
 
@@ -162,29 +228,86 @@ def poster() -> Response:
                     headers={"Cache-Control": "public, max-age=3600"})
 
 
-def _say_audio(cid: str, text: str, lang: str) -> bool:
+def _open_audio(text: str, lang: str):
+    """PCM16 16 kHz for ``text`` as an iterator of byte strings: streamed from
+    ElevenLabs when the adapter supports it (first audio in ~1-2 s), else one
+    synthesised block. None means fall back to Tavus's own TTS (text echo)."""
     try:
         from server.main import PIPELINE  # late import: avoids a circular import
-        logical = "tts_en" if lang == "en" else "tts"
-        tts = PIPELINE.models.get(logical)
-        # Ask ElevenLabs for 16 kHz PCM directly via the spec's sample_rate.
+        tts = PIPELINE.models.get("tts_en" if lang == "en" else "tts")
+        if hasattr(tts, "open_stream"):
+            return tts.open_stream(text, lang, _ECHO_SR)
         tts.spec = {**tts.spec, "sample_rate": _ECHO_SR}
-        audio = tts.synthesize(text, lang=lang)
+        return iter([tts.synthesize(text, lang=lang).data[44:]])   # strip WAV header
     except Exception as exc:  # noqa: BLE001 - fall back to Tavus TTS
         log.warning("ElevenLabs audio echo unavailable (%s); using text echo", exc)
-        return False
-    pcm = audio.data[44:]  # strip the 44-byte WAV header -> raw PCM16 LE mono
+        return None
+
+
+def _close(pcm_iter) -> None:
+    close = getattr(pcm_iter, "close", None)
+    if close:
+        close()                            # stop the ElevenLabs download too
+
+
+def _stream_echo(cid: str, c: _Conv, gen: int, pcm_iter) -> dict:
+    """Send ``pcm_iter`` to the face as audio echo in 1.4 s chunks, as soon as
+    each chunk is ready. Caller holds ``c.send``. Stops (without finishing) the
+    moment a newer line is claimed for this conversation."""
     inference_id = uuid.uuid4().hex
-    chunks = [pcm[i:i + _CHUNK_BYTES] for i in range(0, len(pcm), _CHUNK_BYTES)] or [b""]
-    for n, chunk in enumerate(chunks):
-        _app_message(cid, "conversation.echo", {
-            "modality": "audio",
-            "audio": base64.b64encode(chunk).decode("ascii"),
-            "sample_rate": _ECHO_SR,
-            "inference_id": inference_id,
-            "done": n == len(chunks) - 1,
-        })
-    return True
+    sent = 0                       # bytes of audio already sent
+    t0 = None
+
+    def send(chunk: bytes, done: bool) -> None:
+        nonlocal sent, t0
+        c.sending = True
+        try:
+            _app_message(cid, "conversation.echo", {
+                "modality": "audio", "audio": base64.b64encode(chunk).decode("ascii"),
+                "sample_rate": _ECHO_SR, "inference_id": inference_id, "done": done,
+            })
+        finally:
+            c.sending = False
+        now = time.monotonic()
+        if t0 is None:
+            t0 = now
+        sent += len(chunk)
+        c.until = t0 + sent / _BYTES_PER_S + 0.3
+
+    def stale() -> dict:
+        return {"superseded": True, "audio_s": round(sent / _BYTES_PER_S, 2)}
+
+    try:
+        buf = bytearray()
+        for part in pcm_iter:
+            if c.gen != gen:
+                return stale()
+            buf += part
+            while len(buf) >= _CHUNK_BYTES:
+                if c.gen != gen:
+                    return stale()
+                chunk = bytes(buf[:_CHUNK_BYTES])
+                del buf[:_CHUNK_BYTES]
+                send(chunk, done=False)
+        if c.gen != gen:
+            return stale()
+        last = bytes(buf[: len(buf) // 2 * 2]) + _TAIL
+        if len(last) > _CHUNK_BYTES:
+            # The remainder + tail would exceed Tavus's ~64 KB message cap -> 413,
+            # and the line's ending would be lost. Send them as two messages.
+            send(last[:_CHUNK_BYTES], done=False)
+            last = last[_CHUNK_BYTES:]
+        send(last, done=True)
+        return {"superseded": False, "audio_s": round(sent / _BYTES_PER_S, 2)}
+    finally:
+        _close(pcm_iter)
+
+
+def _text_echo(cid: str, c: _Conv, gen: int, text: str) -> dict:
+    """Tavus-TTS fallback for one line. Caller holds ``c.send``."""
+    _app_message(cid, "conversation.echo", {"modality": "text", "text": text, "done": True})
+    c.until = time.monotonic() + max(2.0, len(text) * 0.08)
+    return {"superseded": False}
 
 
 def _lang_of(text: str) -> str:
@@ -197,10 +320,27 @@ def say(body: SayBody) -> dict:
     if not text:
         raise HTTPException(400, "text is empty")
     cid = body.session_id
-    if _VOICE == "elevenlabs" and _say_audio(cid, text, _lang_of(text)):
-        return {"ok": True, "mode": "audio"}
-    _app_message(cid, "conversation.echo", {"modality": "text", "text": text, "done": True})
-    return {"ok": True, "mode": "text"}
+    c, gen = _claim(cid)             # older lines for this face stop before their next chunk
+    cut = None
+    if time.monotonic() < c.until and not c.sending:
+        # The previous screen's line is still playing and no chunk of it is in
+        # flight: silence it now, while the new audio is being opened.
+        c.until = 0.0
+        cut = threading.Thread(target=_interrupt, args=(cid,), daemon=True)
+        cut.start()
+    pcm = _open_audio(text, _lang_of(text)) if _VOICE == "elevenlabs" else None
+    with c.send:                     # the older line has let go by now
+        if cut is not None:
+            cut.join()               # the interrupt must reach Tavus before our audio
+        if c.gen != gen:             # an even newer line arrived meanwhile
+            _close(pcm)
+            return {"ok": True, "mode": "superseded", "superseded": True}
+        if time.monotonic() < c.until:
+            c.until = 0.0            # an old chunk was mid-upload; it has landed — cut once
+            _interrupt(cid)
+        if pcm is not None:
+            return {"ok": True, "mode": "audio", **_stream_echo(cid, c, gen, pcm)}
+        return {"ok": True, "mode": "text", **_text_echo(cid, c, gen, text)}
 
 
 @router.post("/api/avatar/heartbeat")
@@ -210,6 +350,10 @@ def heartbeat(body: EndBody) -> dict:
 
 @router.post("/api/avatar/end")
 def end(body: EndBody) -> dict:
+    with _convs_lock:
+        c = _convs.pop(body.session_id, None)
+    if c is not None:
+        c.gen += 1                 # stop any line still streaming to this face
     try:
         _call("POST", f"/v2/conversations/{body.session_id}/end")
         log.info("Tavus conversation %s ended", body.session_id)

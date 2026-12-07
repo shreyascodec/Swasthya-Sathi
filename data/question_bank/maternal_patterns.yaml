@@ -1,32 +1,68 @@
 # Maternal (antenatal) intake question bank — Swasthya Sakhi MCH mode.
 #
 # Same shape/loader as data/question_bank/patterns.yaml. The stage may ONLY ask
-# patterns from here (off-bank is structurally impossible). Two kinds:
-#   - danger_sign : the universal antenatal danger-sign screen; ALWAYS asked and
-#                   ranked as grounded (never capped). A "yes" is escalated to a
-#                   red flag -> HIGH risk by stages/maternal_risk.py. Ids MUST
-#                   start with "danger_".
-#   - lab_status  : grounded follow-ups bound to a flagged value.
+# patterns from here (off-bank is structurally impossible). Kinds:
+#   - danger_sign     : the universal antenatal danger-sign screen; ALWAYS asked and
+#                       ranked as grounded (never capped). A "yes" is escalated to a
+#                       red flag -> HIGH risk by stages/maternal_risk.py. Ids MUST
+#                       start with "danger_".
+#   - lab_status      : grounded follow-ups bound to a flagged value.
+#   - patient_age     : profile-grounded, bound to the verified ABHA/Aadhaar date of
+#                       birth; one is asked first (reserved bucket) when the
+#                       patient identified herself. Bands follow PMSMA (<18, >35).
+#
+# Languages: text_en, text_hi, text_mwr (Marwadi). A missing text_mwr falls back
+# to text_hi, then text_en (stages/intake_qa_rules.localized_text).
 #
 # ⚠️ PENDING CLINICIAN REVIEW. Danger signs follow MoHFW/WHO ANC guidance
-# (pre-eclampsia, APH, reduced fetal movement, sepsis, PROM).
+# (pre-eclampsia, APH, reduced fetal movement, sepsis, PROM). Marwadi wording is
+# a first draft pending native-speaker review.
 
-version: mch-maternal-poc-1
+version: mch-maternal-poc-2
 patterns:
+  # --- patient profile (from the verified ID; one asked, first) ------------
+  - id: profile_age_adolescent
+    category: patient_profile
+    priority: 82
+    trigger: {type: patient_age, max: 17}
+    text_en: "You are {age} years old. Is this your first pregnancy, and are you taking your iron and folic acid tablets every day?"
+    text_hi: "आपकी उम्र {age} साल है। क्या यह आपकी पहली गर्भावस्था है, और क्या आप रोज़ आयरन और फोलिक एसिड की गोलियां ले रही हैं?"
+    text_mwr: "थांरी उमर {age} बरस है। कांई आ थांरी पैली गर्भावस्था है, अर कांई थें रोज़ आयरन अर फोलिक एसिड री गोळियां लेवो हो?"
+
+  - id: profile_age_advanced
+    category: patient_profile
+    priority: 82
+    trigger: {type: patient_age, min: 36}
+    text_en: "You are {age} years old. Is this your first pregnancy? In any earlier pregnancy, did you have high blood pressure, sugar, heavy blood loss, or an operation (C-section)?"
+    text_hi: "आपकी उम्र {age} साल है। क्या यह आपकी पहली गर्भावस्था है? क्या किसी पिछली गर्भावस्था में आपको हाई BP, शुगर, ज़्यादा खून जाना या ऑपरेशन (सिज़ेरियन) हुआ था?"
+    text_mwr: "थांरी उमर {age} बरस है। कांई आ थांरी पैली गर्भावस्था है? कांई कोई पैलड़ी गर्भावस्था में थांनै हाई BP, शुगर, घणो खून जावणो या ऑपरेशन (सिज़ेरियन) हुयो हो?"
+
+  - id: profile_obstetric_history
+    category: patient_profile
+    priority: 80
+    trigger: {type: patient_age, min: 18, max: 35}
+    text_en: "You are {age} years old. Is this your first pregnancy? If not, did you have any problem in an earlier pregnancy or delivery?"
+    text_hi: "आपकी उम्र {age} साल है। क्या यह आपकी पहली गर्भावस्था है? अगर नहीं, तो क्या पिछली गर्भावस्था या डिलीवरी में कोई परेशानी हुई थी?"
+    text_mwr: "थांरी उमर {age} बरस है। कांई आ थांरी पैली गर्भावस्था है? जे कोनी, तो कांई पैलड़ी गर्भावस्था या डिलीवरी में कोई तकलीफ हुई ही?"
+
   # --- antenatal danger-sign screen (always asked) -------------------------
   - id: danger_headache_vision
     category: danger_sign
     priority: 95
     trigger: {type: danger_sign}
     text_en: "Do you have a severe headache, blurred vision, or spots before your eyes?"
-    text_hi: "क्या आपको तेज़ सिरदर्द, धुंधला दिखना, या आंखों के आगे धब्बे दिखते हैं?"
+    text_hi: "क्या आपको तेज़ सिरदर्द, धुंधला दिखना, या आंखों के आगे धब्बे दिखते हैं?"
+    text_mwr: "कांई थांनै तेज़ माथो दुखै, धुंधळो दीखै, या आंख्यां आगै धब्बा दीखै?"
 
   - id: danger_bleeding
     category: danger_sign
     priority: 94
     trigger: {type: danger_sign}
-    text_en: "Do you have any vaginal bleeding?"
-    text_hi: "क्या आपको योनि से कोई रक्तस्राव हो रहा है?"
+    # Spoken aloud at a public kiosk: no anatomical terms. "Bleeding or spotting
+    # in this pregnancy" is how ANMs ask it and screens the same APH danger sign.
+    text_en: "Have you noticed any bleeding or spotting during this pregnancy?"
+    text_hi: "क्या इस गर्भावस्था में आपको कभी खून आना या दाग (स्पॉटिंग) दिखा है?"
+    text_mwr: "कांई ई गर्भावस्था में थांनै कदै खून या दाग (स्पॉटिंग) दीख्यो है?"
 
   - id: danger_fetal_movement
     category: danger_sign
@@ -34,13 +70,15 @@ patterns:
     trigger: {type: danger_sign}
     text_en: "Have you noticed reduced or no movement of the baby?"
     text_hi: "क्या आपने बच्चे की हलचल कम या बंद महसूस की है?"
+    text_mwr: "कांई थांनै टाबर री हलचल कम या बंद लागी है?"
 
   - id: danger_swelling
     category: danger_sign
     priority: 92
     trigger: {type: danger_sign}
     text_en: "Do you have sudden or severe swelling of the face, hands, or feet?"
-    text_hi: "क्या आपके चेहरे, हाथ या पैरों में अचानक या बहुत ज़्यादा सूजन है?"
+    text_hi: "क्या आपके चेहरे, हाथ या पैरों में अचानक या बहुत ज़्यादा सूजन है?"
+    text_mwr: "कांई थांरै मूंडै, हाथां या पगां में अचाणचक या घणी सूजन है?"
 
   - id: danger_fever
     category: danger_sign
@@ -48,6 +86,7 @@ patterns:
     trigger: {type: danger_sign}
     text_en: "Do you have fever or chills?"
     text_hi: "क्या आपको बुखार या ठंड लग रही है?"
+    text_mwr: "कांई थांनै ताव या ठंड लाग रैयी है?"
 
   # --- grounded follow-ups (bound to a flagged value) ----------------------
   - id: cond_anemia
@@ -55,7 +94,8 @@ patterns:
     priority: 85
     trigger: {type: lab_status, analytes: ["hemoglobin"], statuses: [low, critical]}
     text_en: "Your haemoglobin is {value} {unit}, which is low. Do you often feel very tired, weak, or breathless?"
-    text_hi: "आपका हीमोग्लोबिन {value} {unit} है, जो कम है। क्या आप अक्सर बहुत थकान, कमज़ोरी या सांस फूलना महसूस करती हैं?"
+    text_hi: "आपका हीमोग्लोबिन {value} {unit} है, जो कम है। क्या आप अक्सर बहुत थकान, कमज़ोरी या सांस फूलना महसूस करती हैं?"
+    text_mwr: "थांरो हीमोग्लोबिन {value} {unit} है, जो कम है। कांई थांनै अक्सर घणी थकान, कमजोरी या सांस फूलणो लागै?"
 
   - id: cond_high_sugar
     category: condition_follow_up
@@ -63,6 +103,7 @@ patterns:
     trigger: {type: lab_status, analytes: ["blood sugar", "fasting blood sugar", "post-prandial blood sugar"], statuses: [high, critical]}
     text_en: "Your blood sugar {value} {unit} is high. Are you being treated for diabetes in this pregnancy?"
     text_hi: "आपका ब्लड शुगर {value} {unit} अधिक है। क्या इस गर्भावस्था में आपका मधुमेह का इलाज चल रहा है?"
+    text_mwr: "थांरो ब्लड शुगर {value} {unit} बेसी है। कांई ई गर्भावस्था में थांरो डायबिटीज़ रो इलाज चाल रैयो है?"
 
   # BP / urine-protein statuses come from stages/maternal_risk.py parameters
   # (a combined "150/100" or a "++" grade the numeric interpreter can't read),
@@ -73,13 +114,15 @@ patterns:
     trigger: {type: lab_status, analytes: ["blood pressure"], statuses: [high, critical]}
     text_en: "Your blood pressure {value} is high. Have you been told about high blood pressure in this pregnancy, or are you taking any medicine for it?"
     text_hi: "आपका रक्तचाप {value} अधिक है। क्या इस गर्भावस्था में आपको उच्च रक्तचाप के बारे में बताया गया है, या आप इसके लिए कोई दवा ले रही हैं?"
+    text_mwr: "थांरो रगत रो दाब (BP) {value} बेसी है। कांई ई गर्भावस्था में थांनै हाई BP रै बारै में बतायो गयो है, या थें इण खातर कोई दवाई लेवो हो?"
 
   - id: cond_proteinuria
     category: condition_follow_up
     priority: 87
     trigger: {type: lab_status, analytes: ["urine protein", "urine albumin"], statuses: [high, critical]}
-    text_en: "Your urine test shows protein ({value}). Has your urine been checked before in this pregnancy, and were you told anything about it?"
-    text_hi: "आपके मूत्र जांच में प्रोटीन ({value}) मिला है। क्या इस गर्भावस्था में पहले आपका मूत्र जांचा गया था, और आपको इसके बारे में कुछ बताया गया था?"
+    text_en: "Your urine test shows protein ({value}). Was this test done earlier in this pregnancy, and did anyone explain the result to you?"
+    text_hi: "आपकी यूरिन जांच में प्रोटीन ({value}) आया है। क्या इस गर्भावस्था में पहले भी यह जांच हुई थी, और क्या किसी ने आपको इसके बारे में बताया था?"
+    text_mwr: "थांरी यूरिन जांच में प्रोटीन ({value}) आयो है। कांई ई गर्भावस्था में पैलां भी आ जांच हुई ही, अर कांई कोई थांनै इण बारै में बतायो हो?"
 
   - id: cond_low_platelets
     category: condition_follow_up
@@ -87,6 +130,7 @@ patterns:
     trigger: {type: lab_status, analytes: ["platelets", "platelet count"], statuses: [low, critical]}
     text_en: "Your platelet count {value} {unit} is low. Do you have any unusual bruising, bleeding gums, or nosebleeds?"
     text_hi: "आपकी प्लेटलेट संख्या {value} {unit} कम है। क्या आपको असामान्य नील पड़ना, मसूड़ों से खून आना, या नाक से खून आना होता है?"
+    text_mwr: "थांरी प्लेटलेट गिणती {value} {unit} कम है। कांई थांनै बिना कारण नील पड़णो, मसूड़ां सूं खून आवणो या नाक सूं खून आवणो होवै?"
 
   - id: cond_thyroid
     category: condition_follow_up
@@ -94,6 +138,7 @@ patterns:
     trigger: {type: lab_status, analytes: ["tsh", "thyroid stimulating hormone"], statuses: [high, critical]}
     text_en: "Your thyroid test (TSH) is {value} {unit}, which is high. Are you taking any thyroid medicine, or has a doctor told you about a thyroid problem?"
     text_hi: "आपकी थायरॉइड जांच (TSH) {value} {unit} है, जो अधिक है। क्या आप थायरॉइड की कोई दवा ले रही हैं, या डॉक्टर ने आपको थायरॉइड की समस्या के बारे में बताया है?"
+    text_mwr: "थांरी थायरॉइड जांच (TSH) {value} {unit} है, जो बेसी है। कांई थें थायरॉइड री कोई दवाई लेवो हो, या डॉक्टर थांनै थायरॉइड री तकलीफ रै बारै में बतायो है?"
 
   # Generic grounded catch-all (lowest priority) — guarantees EVERY clinically
   # tracked abnormal value gets a relevant follow-up even without a hand-written
@@ -127,6 +172,7 @@ patterns:
         - pulse
     text_en: "Your report shows {analyte} at {value} {unit}, which is outside the normal range. Has a doctor spoken to you about this, or advised any treatment for it?"
     text_hi: "आपकी रिपोर्ट में {analyte} {value} {unit} है, जो सामान्य सीमा से बाहर है। क्या डॉक्टर ने आपसे इस बारे में बात की है, या इसके लिए कोई इलाज बताया है?"
+    text_mwr: "थांरी रिपोर्ट में {analyte} {value} {unit} है, जो सामान्य सीमा सूं बारै है। कांई डॉक्टर थांसूं इण बारै में बात करी है, या इण खातर कोई इलाज बतायो है?"
 
   - id: std_chief_complaint
     category: standard_history
@@ -134,3 +180,4 @@ patterns:
     trigger: {type: always}
     text_en: "Is there any other problem or concern you would like to tell the doctor about today?"
     text_hi: "क्या कोई और समस्या या चिंता है जो आप आज डॉक्टर को बताना चाहेंगी?"
+    text_mwr: "कांई कोई दूजी तकलीफ या चिंता है जिकी थें आज डॉक्टर नै बताणो चावो?"

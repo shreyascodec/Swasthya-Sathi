@@ -109,17 +109,29 @@ _TIER_META = {
 # ("action") stays English for the ANM. Same wording rule as the English: no
 # "high risk" label is ever shown to her.
 _PATIENT_MESSAGE_I18N = {
-    "high": {"hi": "कुछ जांच नतीजों पर डॉक्टर की और जांच ज़रूरी है। कृपया बताए गए स्वास्थ्य केंद्र पर जाएं।"},
-    "moderate": {"hi": "कुछ जांच नतीजों पर डॉक्टर की और जांच ज़रूरी है। कृपया बताए गए स्वास्थ्य केंद्र पर जाएं।"},
-    "low": {"hi": "स्वास्थ्य कार्यकर्ता की सलाह के अनुसार अपनी नियमित जांच जारी रखें।"},
-    "unknown": {"hi": "स्वास्थ्य कार्यकर्ता कुछ और माप लेंगी, फिर आपको अगला कदम बताएंगी।"},
+    "high": {"hi": "कुछ जांच नतीजों पर डॉक्टर की और जांच ज़रूरी है। कृपया बताए गए स्वास्थ्य केंद्र पर जाएं।",
+             "mwr": "कीं जांच नतीजां पर डॉक्टर री और जांच जरूरी है। किरपा करी बताया थका स्वास्थ्य केंद्र पर जावो।"},
+    "moderate": {"hi": "कुछ जांच नतीजों पर डॉक्टर की और जांच ज़रूरी है। कृपया बताए गए स्वास्थ्य केंद्र पर जाएं।",
+                 "mwr": "कीं जांच नतीजां पर डॉक्टर री और जांच जरूरी है। किरपा करी बताया थका स्वास्थ्य केंद्र पर जावो।"},
+    "low": {"hi": "स्वास्थ्य कार्यकर्ता की सलाह के अनुसार अपनी नियमित जांच जारी रखें।",
+            "mwr": "स्वास्थ्य कार्यकर्ता री सलाह मुजब आपणी नियमित जांच चालू राखो।"},
+    "unknown": {"hi": "स्वास्थ्य कार्यकर्ता कुछ और माप लेंगी, फिर आपको अगला कदम बताएंगी।",
+                "mwr": "स्वास्थ्य कार्यकर्ता कीं और माप लेसी, फेर थांनै अगलो कदम बतासी।"},
 }
 
 
 def patient_message(tier: str, lang: str | None = "en") -> str:
-    """Patient-facing message for ``tier`` in ``lang`` (falls back to English)."""
+    """Patient-facing message for ``tier`` in ``lang``. Marwadi falls back to
+    Hindi, anything else to English. (Matches the full code first: truncating
+    to two letters turned "mwr" into "mw" and served English.)"""
     en = _TIER_META[tier]["patient_message"]
-    return _PATIENT_MESSAGE_I18N.get(tier, {}).get((lang or "en").lower()[:2], en)
+    msgs = _PATIENT_MESSAGE_I18N.get(tier, {})
+    key = (lang or "en").strip().lower()
+    if key in msgs:
+        return msgs[key]
+    if key == "mwr" and "hi" in msgs:
+        return msgs["hi"]
+    return msgs.get(key[:2], en)
 
 
 # Prototype Q&A: assessment should not be treated as complete without these.

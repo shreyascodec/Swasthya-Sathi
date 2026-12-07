@@ -1329,18 +1329,26 @@ async def answer(
 ) -> dict:
     """Attach an intake answer. Browser transcript skips GPU STT so the kiosk
     can show words immediately; audio is still stored for the record.
+
+    A TYPED answer arrives as transcript + an empty file (the kiosk's typed box
+    reuses the voice-answer call): nothing is written to disk for it, so the
+    record never holds a fake zero-byte "recording".
     """
     s = _sess(sid)
     if not any(q.id == question_id for q in s.ctx.questions):
         raise HTTPException(404, "unknown question")
     stage = PIPELINE.stage_by_name("intake_qa")
     idx = next(i for i, q in enumerate(s.ctx.questions) if q.id == question_id)
+    audio = await file.read()
+    text = (transcript or "").strip()
+    if not audio and not text:
+        raise HTTPException(400, "empty answer")
     audio_dir = DATA_DIR / s.ctx.session_id / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
     ext = Path(file.filename or "answer.webm").suffix or ".webm"
     dest = audio_dir / f"{idx:02d}_answer{ext}"
-    dest.write_bytes(await file.read())
-    text = (transcript or "").strip()
+    if audio:
+        dest.write_bytes(audio)
     if text:
         _attach_text_answer(s.ctx, question_id, text)
         _persist_session(s)

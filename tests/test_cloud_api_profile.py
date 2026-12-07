@@ -44,3 +44,14 @@ def test_patient_message_follows_session_language() -> None:
     assert r_hi["patient_message"] == patient_message(r_hi["tier"], "hi")
     assert r_hi["patient_message_en"] == r_en["patient_message"]
     assert r_hi["worker_action"] == r_en["worker_action"]          # ANM copy stays English
+
+
+def test_patient_message_marwadi_is_not_english() -> None:
+    # Regression: lang[:2] turned "mwr" into "mw" and served the English copy.
+    from stages.maternal_risk import _TIER_META, patient_message
+
+    for tier in _TIER_META:
+        mwr = patient_message(tier, "mwr")
+        assert any("ऀ" <= ch <= "ॿ" for ch in mwr), tier
+        assert mwr != patient_message(tier, "hi"), tier
+    assert patient_message("low", "xx") == _TIER_META["low"]["patient_message"]

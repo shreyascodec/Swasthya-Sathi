@@ -157,3 +157,106 @@ def test_stage_generic_question_ids_are_unique():
     generic = [q for q in ctx.questions if q.pattern_id == "cond_flagged_generic"]
     assert len(generic) >= 2
     assert len({q.id for q in generic}) == len(generic)
+
+
+# --- language + patient-profile personalisation ------------------------------
+import re as _re
+from datetime import date as _date
+
+from stages.intake_qa_rules import localized_text
+
+_LATIN_WORD = _re.compile(r"\b(?!ABHA|BP|TSH|ID|C)[A-Za-z]{3,}\b")
+
+
+def test_every_maternal_pattern_has_marwadi_text():
+    missing = [p.id for p in BANK if not p.text_mwr.strip()]
+    assert not missing, f"patterns without text_mwr: {missing}"
+
+
+def test_marwadi_session_never_falls_back_to_english():
+    # Regression: lang "mwr" used to render text_en ("hi" was the only non-English branch).
+    for q in select(BANK, _facts(HIGH), max_questions=6, max_grounded=3):
+        text = localized_text(q, "mwr")
+        assert text == q.text_mwr and text != q.text_hi
+        assert _re.search(r"[ऀ-ॿ]", text), text
+    # Template wording itself has no English words (slot values — units like
+    # "lakhs/cumm" — are report data and stay as printed).
+    for p in BANK:
+        bare = _re.sub(r"\{\w+\}", "", p.text_mwr)
+        assert not _LATIN_WORD.search(bare), (p.id, bare)
+
+
+def test_marwadi_falls_back_to_hindi_then_english():
+    from stages.intake_qa_rules import SelectedQuestion
+    q = SelectedQuestion("x", "c", None, "English", "हिन्दी", 1)
+    assert localized_text(q, "mwr") == "हिन्दी"
+    assert localized_text(SelectedQuestion("x", "c", None, "English", "", 1), "mwr") == "English"
+    assert localized_text(q, "en") == "English"
+
+
+def _profile_pick(age):
+    facts = _facts(MODERATE)
+    facts.patient_age = age
+    return select(BANK, facts, max_questions=6, max_grounded=3)
+
+
+def test_profile_question_follows_pmsma_age_band():
+    assert _profile_pick(16)[0].pattern_id == "profile_age_adolescent"
+    assert _profile_pick(26)[0].pattern_id == "profile_obstetric_history"
+    assert _profile_pick(38)[0].pattern_id == "profile_age_advanced"
+    assert "26" in _profile_pick(26)[0].text_mwr
+
+
+def test_profile_question_does_not_displace_report_followups():
+    with_id = [q.pattern_id for q in _profile_pick(26)]
+    without = [q.pattern_id for q in _profile_pick(None)]
+    assert with_id[1:] == without          # same danger + grounded set, profile prepended
+    assert not any(p.startswith("profile_") for p in without)
+
+
+def test_stage_renders_marwadi_and_addresses_patient_by_name():
+    from core.context import LabFlag, OCRResult, SessionContext, SummaryDoc
+    from core.pipeline import Pipeline
+    from stages.s6_intake_qa import patient_age
+
+    profile = {"firstName": "Lakshmi", "name": "Lakshmi Yadav", "yearOfBirth": "2000",
+               "monthOfBirth": "03", "dayOfBirth": "14",
+               "localizedDetails": {"name": "लक्ष्मी यादव"}}
+    pipeline = Pipeline(env_name="cloud_flagship")
+    ctx = SessionContext(session_id="mwrtest", lang="mwr")
+    ctx.patient = {"id_type": "abha", "profile": profile}
+    ctx.ocr = OCRResult(fields=[])
+    ctx.summary = SummaryDoc(version=1, content={"lab_findings": [], "report_dates": []})
+    ctx.interpretations = [LabFlag(analyte="Hemoglobin", value="9.6", unit="g/dL", status="low")]
+    ctx = pipeline.run_stage("intake_qa", ctx)
+
+    first = ctx.questions[0]
+    assert first.pattern_id == "profile_obstetric_history"
+    assert first.rendered_text.startswith("लक्ष्मी जी, थांरी उमर ")
+    assert str(patient_age(profile)) in first.rendered_text
+    assert all(q.lang == "mwr" for q in ctx.questions)
+    # Only the first question carries the name.
+    assert not any("लक्ष्मी" in q.rendered_text for q in ctx.questions[1:])
+
+
+_BLUNT = ("योनि", "vaginal", "vagina", "पेसाब", "मूत्र", "पेशाब")
+
+
+def test_questions_spoken_at_a_public_kiosk_avoid_blunt_terms():
+    # Questions are SPOKEN aloud by the avatar: no anatomical/crude terms in any
+    # language. The bleeding danger sign stays (APH) but is asked as
+    # "bleeding or spotting during this pregnancy".
+    for p in BANK:
+        for text in (p.text_en, p.text_hi, p.text_mwr):
+            assert not any(w in text.lower() for w in _BLUNT), (p.id, text)
+    bleeding = next(p for p in BANK if p.id == "danger_bleeding")
+    assert "spotting" in bleeding.text_en and "स्पॉटिंग" in bleeding.text_mwr
+
+
+def test_patient_age_from_abdm_dob():
+    from stages.s6_intake_qa import patient_age
+    p = {"yearOfBirth": "2000", "monthOfBirth": "03", "dayOfBirth": "14"}
+    assert patient_age(p, _date(2026, 3, 13)) == 25
+    assert patient_age(p, _date(2026, 3, 14)) == 26
+    assert patient_age({}, _date(2026, 1, 1)) is None
+    assert patient_age({"yearOfBirth": "1900"}, _date(2026, 1, 1)) is None

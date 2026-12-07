@@ -20,6 +20,7 @@ review of the bank; optional SLM re-phrasing behind the same guardrail.
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from core.context import IntakeAnswer, IntakeQuestion, SessionContext
 from core.stage import Stage
@@ -27,9 +28,55 @@ from stages.intake_qa_rules import (
     IntakeFacts,
     LabFact,
     load_question_bank,
+    localized_text,
     select,
     validate_from_bank,
 )
+
+# Respectful address used on the FIRST question when the patient identified
+# herself ("Lakshmi ji, ..."). Only the verified first name is filled in.
+_SALUTATION = {"en": "{name}, ", "hi": "{name} जी, ", "mwr": "{name} जी, "}
+
+
+def _profile(ctx: SessionContext) -> dict:
+    return ((ctx.patient or {}).get("profile") or {}) if isinstance(ctx.patient, dict) else {}
+
+
+def patient_age(profile: dict, today: date | None = None) -> int | None:
+    """Completed years from the ABDM profile's year/month/day of birth."""
+    try:
+        y = int(profile.get("yearOfBirth") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not y:
+        return None
+    today = today or date.today()
+    try:
+        m = int(profile.get("monthOfBirth") or 1)
+        d = int(profile.get("dayOfBirth") or 1)
+    except (TypeError, ValueError):
+        m, d = 1, 1
+    age = today.year - y - ((today.month, today.day) < (m, d))
+    return age if 10 <= age <= 60 else None   # guard against junk DOBs
+
+
+def patient_first_name(profile: dict, lang: str) -> str:
+    """First name in the session's script: Devanagari for hi/mwr when the
+    profile carries a localized name, else the Latin first name."""
+    if lang in ("hi", "mwr"):
+        local = ((profile.get("localizedDetails") or {}).get("name") or "").strip()
+        if local:
+            return local.split()[0]
+    return (profile.get("firstName") or (profile.get("name") or "").split(" ")[0] or "").strip()
+
+
+def with_salutation(text: str, name: str, lang: str) -> str:
+    if not name or not text:
+        return text
+    tmpl = _SALUTATION.get(lang, _SALUTATION["en"])
+    if lang not in ("hi", "mwr"):
+        text = text[:1].lower() + text[1:]   # "Lakshmi, do you ..." not "..., Do you"
+    return tmpl.format(name=name) + text
 
 
 class IntakeQAStage(Stage):
@@ -100,7 +147,8 @@ class IntakeQAStage(Stage):
         meds = [m.get("name", "") for m in content.get("medications", []) if m.get("name")]
 
         return IntakeFacts(labs=labs, present_analytes=present,
-                           report_dates=dates, medications=meds)
+                           report_dates=dates, medications=meds,
+                           patient_age=patient_age(_profile(ctx)))
 
     def run(self, ctx: SessionContext) -> SessionContext:
         if self._bank is None:
@@ -117,11 +165,14 @@ class IntakeQAStage(Stage):
 
         questions: list[IntakeQuestion] = []
         used_ids: set[str] = set()
+        name = patient_first_name(_profile(ctx), ctx.lang)
         for q in selected:
             # Guardrail: never surface a question whose pattern isn't in the bank.
             if not validate_from_bank(q.pattern_id, self._bank):
                 continue
-            rendered = q.text_hi if ctx.lang == "hi" else q.text_en
+            rendered = localized_text(q, ctx.lang)
+            if not questions:
+                rendered = with_salutation(rendered, name, ctx.lang)
             # A generic pattern (cond_flagged_generic) can appear more than once —
             # one per flagged analyte — so the id must be unique per question, not
             # just per pattern, or two answers would collide on the same key.
@@ -153,10 +204,28 @@ class IntakeQAStage(Stage):
     # -- STT answer capture (called by the UI once audio exists) --------------
     def capture_answer(self, ctx: SessionContext, question_id: str,
                        audio_path: str) -> IntakeAnswer:
-        """Transcribe a recorded answer and attach it to the session + summary."""
+        """Transcribe a recorded answer and attach it to the session + summary.
+
+        An answer with no words (STT unreachable, silence, unintelligible) is NOT
+        attached: storing it would hand the doctor a blank response and hide a
+        spoken "yes" to a danger sign. The empty result goes back to the kiosk,
+        which asks the patient to speak again (or type); any earlier take of the
+        same question is kept.
+        """
         stt = self._get_stt()
-        result = stt.transcribe(audio_path, lang=ctx.lang)
-        answer = IntakeAnswer(question_id=question_id, transcript=result.text, lang=ctx.lang)
+        try:
+            result = stt.transcribe(audio_path, lang=ctx.lang)
+            text = (result.text or "").strip()
+        except Exception as exc:  # noqa: BLE001 - a hosted STT outage must not 500 the kiosk
+            self.models.release("stt")
+            ctx.log("stage.intake_qa.answer_failed",
+                    detail=f"q={question_id} stt={type(exc).__name__}: {str(exc)[:160]}")
+            return IntakeAnswer(question_id=question_id, transcript="", lang=ctx.lang)
+        if not text:
+            self.models.release("stt")
+            ctx.log("stage.intake_qa.answer_empty", detail=f"q={question_id}")
+            return IntakeAnswer(question_id=question_id, transcript="", lang=ctx.lang)
+        answer = IntakeAnswer(question_id=question_id, transcript=text, lang=ctx.lang)
 
         # Re-answering REPLACES. A patient who mis-speaks re-records the same
         # question, and appending would leave both takes attached — the doctor
@@ -168,9 +237,9 @@ class IntakeQAStage(Stage):
             prior = ctx.summary.content.get("intake_answers", [])
             ctx.summary.content["intake_answers"] = [
                 a for a in prior if a.get("question_id") != question_id
-            ] + [{"question_id": question_id, "transcript": result.text, "lang": ctx.lang}]
+            ] + [{"question_id": question_id, "transcript": text, "lang": ctx.lang}]
         self.models.release("stt")
-        ctx.log("stage.intake_qa.answer", detail=f"q={question_id} chars={len(result.text)}")
+        ctx.log("stage.intake_qa.answer", detail=f"q={question_id} chars={len(text)}")
         return answer
 
     def _get_stt(self):

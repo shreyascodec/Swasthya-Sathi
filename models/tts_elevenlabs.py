@@ -20,6 +20,7 @@ from core.model_manager import register_adapter
 from models.tts_base import Audio, TTSAdapterBase, TTSUnavailable
 
 _API = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=pcm_{sr}"
+_STREAM_API = "https://api.elevenlabs.io/v1/text-to-speech/{voice}/stream?output_format=pcm_{sr}"
 
 
 class ElevenLabsTTSAdapter(TTSAdapterBase):
@@ -71,6 +72,47 @@ class ElevenLabsTTSAdapter(TTSAdapterBase):
         self.sample_rate = sr
         return Audio(data=self.pcm_to_wav(pcm, sr), sample_rate=sr,
                      duration_ms=int(len(pcm) / 2 / sr * 1000), lang=lang)
+
+    def open_stream(self, text: str, lang: str, sample_rate: int):
+        """Start a streaming synthesis and return an iterator of raw PCM16 LE
+        mono bytes as ElevenLabs produces them. The request is made HERE, so an
+        auth/quota/network error raises TTSUnavailable before any audio is
+        played (the caller can still fall back cleanly); errors after that end
+        the iterator early. Used by the live avatar so speech starts within a
+        second or two instead of after the whole line is synthesised."""
+        self.load()
+        h = self._handle
+        body = {"text": text, "model_id": h["model"]}
+        if lang and h["model"].startswith(("eleven_flash_v2_5", "eleven_turbo_v2_5")):
+            body["language_code"] = lang
+        req = urllib.request.Request(
+            _STREAM_API.format(voice=h["voice"], sr=int(sample_rate)),
+            data=json.dumps(body).encode("utf-8"),
+            headers={"xi-api-key": h["key"], "Content-Type": "application/json",
+                     "Accept": "audio/pcm"},
+        )
+        try:
+            resp = urllib.request.urlopen(req, timeout=30)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read()[:300].decode("utf-8", "replace")
+            raise TTSUnavailable(f"ElevenLabs HTTP {exc.code}: {detail}") from exc
+        except (urllib.error.URLError, OSError) as exc:
+            raise TTSUnavailable(f"ElevenLabs unreachable: {exc}") from exc
+
+        def _iter():
+            try:
+                while True:
+                    try:
+                        part = resp.read1(8192)
+                    except (urllib.error.URLError, OSError):
+                        return
+                    if not part:
+                        return
+                    yield part
+            finally:
+                resp.close()
+
+        return _iter()
 
 
 register_adapter("elevenlabs_tts", lambda logical_name, spec, env: ElevenLabsTTSAdapter(logical_name, spec, env))
