@@ -1,0 +1,13 @@
+name: cloud_api
+# GPU-free web demo: any plain CPU VM. Heavy models are hosted APIs
+# (Claude Sonnet on Bedrock for the LLM, ElevenLabs for TTS, Brenin/Tavus
+# avatar); OCR + image tag run on CPU; patient answers use the browser
+# transcript, so server STT is only a fallback.
+device: cpu
+vram_ceiling_mb: 0
+max_resident_gpu_models: 0
+default_precision: fp32
+internet_allowed: true
+arch: x86
+encrypt_at_rest: false
+data_dir: ./_session_data
