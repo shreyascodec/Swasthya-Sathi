@@ -143,9 +143,28 @@ def session(body: SessionBody) -> dict:
     return {"session_id": cid, "session_token": url, "avatar_id": _FACE or _PAL}
 
 
+_poster: dict | None = None
+
+
 @router.get("/api/avatar/info")
 def info() -> dict:
-    return {"thumbnail": None, "name": "Swasthya Sakhi"}
+    """Still photo of the face for the idle Welcome screen (no billable call
+    until the patient taps Get Started). Uses the PAL's default face unless
+    SS_TAVUS_FACE_ID overrides it; cached after the first lookup."""
+    global _poster
+    if _poster is None:
+        thumb = None
+        try:
+            face = _FACE
+            if not face and _PAL:
+                face = _call("GET", f"/v2/pals/{_PAL}").get("default_face_id")
+            if face:
+                f = _call("GET", f"/v2/faces/{face}")
+                thumb = f.get("thumbnail_image_url")
+        except HTTPException:
+            return {"thumbnail": None, "name": "Swasthya Sakhi"}  # retry next time
+        _poster = {"thumbnail": thumb, "name": "Swasthya Sakhi"}
+    return _poster
 
 
 def _say_audio(cid: str, text: str, lang: str) -> bool:
