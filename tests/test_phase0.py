@@ -17,11 +17,18 @@ from tests.harness import run_stage_on_fixture
 
 
 # --- env profiles ------------------------------------------------------------
-@pytest.mark.parametrize("name", ["dev_4060", "cloud", "orin"])
+@pytest.mark.parametrize("name", ["dev_4060", "cloud", "cloud_flagship", "orin"])
 def test_all_env_profiles_load(name: str) -> None:
     env = EnvProfile.load(name)
     assert env.name == name
     assert env.max_resident_gpu_models >= 1
+
+
+def test_cloud_flagship_llm_is_medgemma() -> None:
+    cfg = AppConfig.load("cloud_flagship")
+    primary = cfg.models["llm"]["primary"]
+    assert primary["impl"] == "medgemma_mm"
+    assert primary["model"] == "google/medgemma-4b-it"
 
 
 def test_dev_profile_is_8gb_one_model() -> None:

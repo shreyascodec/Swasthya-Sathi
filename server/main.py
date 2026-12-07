@@ -668,7 +668,7 @@ def _snapshot(sid: str) -> dict:
 # --- endpoints ---------------------------------------------------------------
 
 class NewSessionBody(BaseModel):
-    lang: str = "hi"
+    lang: str = "mwr"  # default patient language: Marwari (Devanagari)
 
 
 @app.get("/api/health")
@@ -677,6 +677,29 @@ def health() -> dict:
     models are still warming."""
     return {"ok": True, "version": APP_VERSION, "env": PIPELINE.config.env.name,
             "device": PIPELINE.config.env.device}
+
+
+_ABDM_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]
+
+
+@app.api_route("/api/abdm", methods=_ABDM_METHODS)
+@app.api_route("/api/abdm/{rest:path}", methods=_ABDM_METHODS)
+async def abdm_bridge(request: Request, rest: str = "") -> Response:
+    """Sandbox callback for the ABDM gateway.
+
+    NHA sends bridge callbacks to paths under the registered URL. This accepts
+    them, logs a short prefix, and answers 202 so the sandbox registration
+    check has a live HTTPS target. It does not create an ABHA or move records.
+    """
+    raw = await request.body()
+    preview = raw[:240].decode("utf-8", "replace")
+    log.info(
+        "abdm callback method=%s path=%s bytes=%d preview=%s",
+        request.method, request.url.path, len(raw), preview,
+    )
+    if request.method == "HEAD":
+        return Response(status_code=202)
+    return JSONResponse({"ok": True, "path": request.url.path}, status_code=202)
 
 
 @app.get("/api/ready")

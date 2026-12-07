@@ -28,13 +28,20 @@ export interface MaternalRisk {
   tier: "high" | "moderate" | "low" | "unknown";
   tier_label: string;
   action: string;
+  patient_message?: string;
+  worker_action?: string;
   reasons: string[];
   red_flags: string[];
   parameters: { name: string; value: string; status: string }[];
   danger_signs: { question: string; answer: string; flag: boolean }[];
+  pmsma_rules?: { id: string; condition: string; evidence: string }[];
+  mandatory_missing?: string[];
+  assessment_complete?: boolean;
+  confirm_fields?: string[];
   gestational_age: string | null;
   reviewed: boolean;
   source: string;
+  guideline?: string;
 }
 
 export interface Faithfulness {

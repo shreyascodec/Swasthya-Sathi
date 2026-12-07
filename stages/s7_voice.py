@@ -92,6 +92,7 @@ class VoiceStage(Stage):
         return self.config.env.data_dir
 
     _LANG_NAMES = {"hi": "Hindi (Devanagari script)", "mr": "Marathi (Devanagari script)",
+                   "mwr": "Marwari (Devanagari script)",
                    "bn": "Bengali", "ta": "Tamil", "te": "Telugu"}
 
     def _translate_for_patient(self, text: str, lang: str) -> str:

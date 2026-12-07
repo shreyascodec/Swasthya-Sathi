@@ -6,11 +6,12 @@
 # quality, not the guarantees.
 
 llm:
-  # Edge runs Phi-3.5-mini 3.8B (fits 8 GB). The summary LLM was ~88% of pipeline
-  # latency AND the main faithfulness/structure lever, so the L4 spends its VRAM
-  # here: Qwen2.5-14B-Instruct (Apache-2.0 — commercial-clean), Q4_K_M via Ollama.
-  # Much stronger structured extraction; the faithfulness gate stays mandatory.
-  primary: {impl: ollama_llm, model: "qwen2.5:14b-instruct", runtime: ollama, quant: int4, device: cuda, vram_mb: 11000, instruct: true, json_mode: true}
+  # Edge runs Phi-3.5-mini 3.8B (fits 8 GB). Flagship previously used
+  # Qwen2.5-14B-Instruct via Ollama. Swapped to MedGemma-4B-IT (gated HF,
+  # health-tuned VLM) through the multimodal adapter; summary stays text-only
+  # unless stages.summary.use_images is turned on. Faithfulness gate stays on.
+  # INT4 fits easily on the L4; license must be accepted + HF_TOKEN on the VM.
+  primary: {impl: medgemma_mm, model: "google/medgemma-4b-it", runtime: transformers, quant: int4, device: cuda, vram_mb: 3700, instruct: true, gated: true}
 
 # image_tag: inherits the edge MobileNetV3 head (fast, ungated). MedGemma-4B
 # zero-shot generalises better on real clinical photos and both the adapter

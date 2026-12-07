@@ -170,7 +170,20 @@ export function StageBody({ name, snap }: { name: string; snap: Snapshot }) {
               🤰 Maternal risk: {mr.tier_label.toUpperCase()}
               {mr.gestational_age ? ` · ${mr.gestational_age}` : ""}
             </div>
-            <div style={{ marginTop: 4 }}><b>Action:</b> {mr.action}</div>
+            <div style={{ marginTop: 4 }}><b>ANM action:</b> {mr.worker_action || mr.action}</div>
+            {mr.patient_message && (
+              <div style={{ marginTop: 4 }}><b>Woman-facing (no risk label):</b> {mr.patient_message}</div>
+            )}
+            {(mr.pmsma_rules || []).length > 0 && (
+              <div style={{ marginTop: 4 }}>
+                <b>PMSMA rules:</b>
+                <ul style={{ margin: "2px 0 0", paddingLeft: 18 }}>
+                  {mr.pmsma_rules!.map((r) => (
+                    <li key={r.id}>{r.id} {r.condition} — {r.evidence}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {mr.red_flags.length > 0 && (
               <div style={{ marginTop: 4 }}>
                 <b>Danger signs:</b>

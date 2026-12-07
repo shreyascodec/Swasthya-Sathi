@@ -1,0 +1,51 @@
+# MoHFW PMSMA High-Risk Pregnancy rule library — prototype placeholders.
+# Cut-offs are applied in stages/maternal_risk.py. Edit here for documentation;
+# numeric bands live in maternal_thresholds.yaml + the rule function.
+
+version: pmsma-prototype-1
+guideline: MoHFW PMSMA High-Risk Pregnancy Guidelines
+rules:
+  - id: R001
+    condition: Severe Anemia
+    when: Hb < 7 g/dL
+    tier: high
+  - id: R002
+    condition: Moderate Anemia
+    when: Hb 7–9.9 g/dL
+    tier: moderate
+  - id: R003
+    condition: Gestational Hypertension
+    when: BP ≥ 140/90
+    tier: moderate
+  - id: R004
+    condition: Severe Hypertension
+    when: BP ≥ 160/110
+    tier: high
+  - id: R005
+    condition: Pre-eclampsia
+    when: BP ≥ 140/90 AND proteinuria
+    tier: high
+  - id: R006
+    condition: Advanced Maternal Age
+    when: Age > 35
+    tier: high
+  - id: R007
+    condition: Adolescent Pregnancy
+    when: Age < 18
+    tier: moderate
+  - id: R008
+    condition: Hypothyroidism
+    when: TSH above threshold (see maternal_thresholds.yaml)
+    tier: moderate
+  - id: R009
+    condition: Iron Deficiency
+    when: Ferritin low/critical
+    tier: moderate
+mandatory_before_assessment:
+  - hemoglobin
+  - blood_pressure
+  - gestational_age   # listed; OCR-only visits may omit GA without blocking HIGH
+audience:
+  woman: never_show_risk_category
+  anm_doctor: show_category_triggers_action
+confirm_before_referral: [hemoglobin, blood_pressure, blood_sugar, gestational_age]
