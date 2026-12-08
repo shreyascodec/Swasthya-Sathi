@@ -4,8 +4,14 @@ Flow: the kiosk's contact screen POSTs her 10-digit number to
 ``/api/session/{sid}/share``. The server renders the patient-copy PDF
 (server/report_pdf.py — no risk tier / ANM action), stores it outside the
 session folder (the session reaper must not delete it before Meta fetches it),
-and sends an approved WhatsApp *template* through SwiftZap whose DOCUMENT
-header links to that PDF via a short-lived HMAC-signed URL.
+and sends an approved WhatsApp *template* through SwiftZap with a "रिपोर्ट
+देखें" URL button that opens that PDF at /r/<token> (HMAC-signed, 7 days).
+
+Why a link button, not the PDF as an attachment: SwiftZap's send API rejects a
+per-message document header on templates ("This template needs a document
+attached. Upload the file in the campaign's 'Attachment' step") whatever the
+field spelling — it only takes one file uploaded to a dashboard campaign, which
+can't be each woman's own report. Verified 2026-12-08 (8 variants, both paths).
 
 Business-initiated WhatsApp messages must use a Meta-approved template; the
 template name/language come from env. The phone is only ever logged masked.
@@ -13,12 +19,15 @@ template name/language come from env. The phone is only ever logged masked.
 Env:
   SS_SWIFTZAP_API_KEY        required to send (503 without it)
   SS_SWIFTZAP_BASE           default https://signetaiserver.swiftzap.in
-  SS_SWIFTZAP_TEMPLATE       default swasthya_sakhi_report_hi
+  SS_SWIFTZAP_LINK_TEMPLATE  default swasthya_sakhi_report_link_hi (URL-button template)
+  SS_SWIFTZAP_TEMPLATE       default swasthya_sakhi_report_hi (document-header template)
   SS_SWIFTZAP_TEMPLATE_LANG  default hi
   SS_SWIFTZAP_CAMPAIGN       default "Swasthya Sakhi Reports" (SwiftZap requires one)
   SS_PUBLIC_BASE_URL         e.g. https://3-110-41-160.nip.io (uvicorn sits behind Caddy)
   SS_SHARE_SECRET            HMAC key for PDF links (else one is generated and kept on disk)
-  SS_SWIFTZAP_MODE           template | session | auto (default auto: template, then session)
+  SS_SWIFTZAP_MODE           link | template | session | auto (default link;
+                             auto = link, then session)
+  SS_SHARE_LINK_DAYS         how long a report link opens (default 7; the template says 7)
 
 "session" sends the PDF as an ordinary document message with a caption. Meta
 only delivers that inside the 24-hour customer-service window (the woman has
@@ -49,7 +58,7 @@ log = logging.getLogger("swasthya.share")
 
 router = APIRouter()
 
-LINK_TTL_S = 24 * 3600
+LINK_TTL_S = int(float(os.environ.get("SS_SHARE_LINK_DAYS", "7")) * 24 * 3600)
 MAX_SENDS_PER_SESSION = 3
 _IST = timezone(timedelta(hours=5, minutes=30))
 _SID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
@@ -162,6 +171,39 @@ def build_payload(phone: str, pdf_url: str, name: str, date: str) -> dict:
     }
 
 
+def make_token(sid: str, exp: int) -> str:
+    """Single path segment for the template's button URL ({base}/r/{{1}})."""
+    return f"{sid}.{exp}.{sign(sid, exp)}"
+
+
+def parse_token(token: str) -> tuple[str, int, str] | None:
+    parts = (token or "").split(".")
+    if len(parts) != 3 or not parts[1].isdigit():
+        return None
+    return parts[0], int(parts[1]), parts[2]
+
+
+def build_link_payload(phone: str, token: str, name: str, date: str) -> dict:
+    """Template with body {{1}} name, {{2}} date and a dynamic URL button whose
+    suffix is the signed token."""
+    return {
+        "messaging_product": "whatsapp",
+        "to": phone,
+        "type": "template",
+        "template": {
+            "name": os.environ.get("SS_SWIFTZAP_LINK_TEMPLATE", "swasthya_sakhi_report_link_hi"),
+            "language": {"code": os.environ.get("SS_SWIFTZAP_TEMPLATE_LANG", "hi")},
+            "components": [
+                {"type": "body", "parameters": [{"type": "text", "text": name},
+                                                {"type": "text", "text": date}]},
+                {"type": "button", "sub_type": "url", "index": "0",
+                 "parameters": [{"type": "text", "text": token}]},
+            ],
+        },
+        "campaignName": os.environ.get("SS_SWIFTZAP_CAMPAIGN", "Swasthya Sakhi Reports"),
+    }
+
+
 _CAPTION = {
     "mwr": "नमस्ते {name} जी, स्वास्थ्य सखी पर {date} नै होई थांरी जांच री रिपोर्ट आ PDF में है। अगली जांच पर आ आपणी ANM या डॉक्टर नै जरूर दिखाओ। ई स्क्रीनिंग है, निदान कोनी।",
     "hi": "नमस्ते {name} जी, स्वास्थ्य सखी पर {date} को हुई आपकी जांच की रिपोर्ट इस PDF में है। अगली जांच पर इसे अपनी ANM या डॉक्टर को ज़रूर दिखाएं। यह स्क्रीनिंग है, निदान नहीं।",
@@ -243,15 +285,19 @@ def share(sid: str, body: ShareBody, request: Request) -> dict:
     url = f"{_public_base(request)}/api/report/{sid}/{exp}/{sign(sid, exp)}.pdf"
 
     name, date = _first_name(rep.content, lang), _visit_date(rep.generated_at)
-    mode = os.environ.get("SS_SWIFTZAP_MODE", "auto").lower()
+    mode = os.environ.get("SS_SWIFTZAP_MODE", "link").lower()
+    first = {"link": "link", "auto": "link", "template": "template"}.get(mode)
     res, used = None, mode
-    if mode in ("template", "auto"):
+    if first:
+        payload = (build_link_payload(phone, make_token(sid, exp), name, date) if first == "link"
+                   else build_payload(phone, url, name, date))
         try:
-            res, used = send_template(build_payload(phone, url, name, date)), "template"
-        except HTTPException:
-            if mode == "template":
+            res, used = send_template(payload), first
+        except HTTPException as e:
+            if mode != "auto":
                 raise
-            log.warning("template send failed; falling back to a session document message")
+            log.warning("%s template send failed (%s); falling back to a session document "
+                        "message (delivers only inside the 24 h window)", first, e.detail)
     if res is None:
         pnid = os.environ.get("SS_SWIFTZAP_PHONE_NUMBER_ID", "")
         path = f"/api/meta/{pnid}/messages" if pnid else "/api/meta/messages"
@@ -263,8 +309,7 @@ def share(sid: str, body: ShareBody, request: Request) -> dict:
     return {"ok": True, "to": mask_phone(phone), "message_id": msg_id, "via": used}
 
 
-@router.get("/api/report/{sid}/{exp}/{sig}.pdf")
-def report_pdf(sid: str, exp: int, sig: str) -> Response:
+def _serve_pdf(sid: str, exp: int, sig: str) -> Response:
     if not verify(sid, exp, sig):
         raise HTTPException(404, "not found")
     f = _share_dir() / f"{sid}_{exp}.pdf"
@@ -274,4 +319,19 @@ def report_pdf(sid: str, exp: int, sig: str) -> Response:
         "Content-Disposition": 'inline; filename="swasthya-sakhi-report.pdf"',
         "Cache-Control": "private, no-store",
         "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer",
     })
+
+
+@router.get("/api/report/{sid}/{exp}/{sig}.pdf")
+def report_pdf(sid: str, exp: int, sig: str) -> Response:
+    return _serve_pdf(sid, exp, sig)
+
+
+@router.get("/r/{token}")
+def report_link(token: str) -> Response:
+    """The template's "रिपोर्ट देखें" button: {base}/r/<sid>.<exp>.<sig>."""
+    parsed = parse_token(token)
+    if parsed is None:
+        raise HTTPException(404, "not found")
+    return _serve_pdf(*parsed)

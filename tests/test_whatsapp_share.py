@@ -150,3 +150,69 @@ def test_auto_mode_falls_back_to_session_document(monkeypatch):
     assert calls == [("template", "/api/meta/messages"), ("document", "/api/meta/messages")]
     p = ws.build_session_payload("919876543210", "https://x/r.pdf", "कविता", "07/12/2026", "hi")
     assert p["document"]["link"] == "https://x/r.pdf" and "कविता" in p["document"]["caption"]
+
+
+# --- link-button template (default) ------------------------------------------
+def test_link_payload_has_body_and_dynamic_url_button(monkeypatch):
+    monkeypatch.delenv("SS_SWIFTZAP_LINK_TEMPLATE", raising=False)
+    p = ws.build_link_payload("919876543210", "sid1.1797000000.abc", "कविता", "07/12/2026")
+    assert p["type"] == "template" and p["campaignName"]
+    assert p["template"]["name"] == "swasthya_sakhi_report_link_hi"
+    body, button = p["template"]["components"]
+    assert [x["text"] for x in body["parameters"]] == ["कविता", "07/12/2026"]
+    assert button == {"type": "button", "sub_type": "url", "index": "0",
+                      "parameters": [{"type": "text", "text": "sid1.1797000000.abc"}]}
+
+
+def test_report_link_lasts_seven_days_by_default():
+    assert ws.LINK_TTL_S == 7 * 24 * 3600          # the template text promises 7 days
+
+
+def test_default_send_uses_link_and_r_route_serves_pdf(monkeypatch):
+    sent = []
+    monkeypatch.setenv("SS_SHARE_SECRET", "test-secret")
+    monkeypatch.setenv("SS_PUBLIC_BASE_URL", "https://demo.example")
+    monkeypatch.setenv("SS_SWIFTZAP_API_KEY", "k")
+    monkeypatch.delenv("SS_SWIFTZAP_MODE", raising=False)
+    monkeypatch.setattr(ws, "send_template", lambda payload, path="/api/meta/messages": sent.append(payload) or
+                        {"status": True, "messages": [{"id": "wamid.3"}]})
+    with TestClient(m.app) as client:
+        sid = _session(client)
+        r = client.post(f"/api/session/{sid}/share", json={"phone": "9876543210"})
+        assert r.status_code == 200 and r.json()["via"] == "link"
+        token = sent[0]["template"]["components"][1]["parameters"][0]["text"]
+        assert token.startswith(sid + ".") and "/" not in token
+
+        pdf = client.get(f"/r/{token}")
+        assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+        assert "no-store" in pdf.headers["cache-control"]
+        assert pdf.headers["referrer-policy"] == "no-referrer"
+
+        s, exp, sig = token.split(".")
+        assert client.get(f"/r/{s}.{exp}.{'0' * 32}").status_code == 404        # forged
+        assert client.get(f"/r/{s}.{int(exp) + 1}.{sig}").status_code == 404     # tampered expiry
+        assert client.get("/r/not-a-token").status_code == 404                  # malformed
+        monkeypatch.setattr(ws.time, "time", lambda: int(exp) + 1)
+        assert client.get(f"/r/{token}").status_code == 404                     # expired
+
+
+def test_link_mode_failure_is_reported_not_downgraded(monkeypatch):
+    # A session-document fallback only reaches women who messaged us in the last
+    # 24 h, so in link mode a provider error must reach the kiosk (it then offers
+    # "skip") instead of a send that silently never arrives.
+    calls = []
+
+    def fake(payload, path="/api/meta/messages"):
+        calls.append(payload["type"])
+        raise ws.HTTPException(502, "whatsapp send failed: template paused")
+
+    monkeypatch.setenv("SS_SHARE_SECRET", "test-secret")
+    monkeypatch.setenv("SS_PUBLIC_BASE_URL", "https://demo.example")
+    monkeypatch.setenv("SS_SWIFTZAP_API_KEY", "k")
+    monkeypatch.setenv("SS_SWIFTZAP_MODE", "link")
+    monkeypatch.setattr(ws, "send_template", fake)
+    with TestClient(m.app) as client:
+        sid = _session(client)
+        r = client.post(f"/api/session/{sid}/share", json={"phone": "9876543210"})
+        assert r.status_code == 502 and "template paused" in r.json().get("detail", r.text)
+    assert calls == ["template"]
